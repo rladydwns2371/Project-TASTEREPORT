@@ -9,13 +9,17 @@ frontend/vite.config.js
 frontend/vite.config.d.ts
 
 # Backend
-backend/.venv/
+backend/.venv*/
 backend/.env
+backend/.server.*.log
 backend/*.egg-info/
 backend/.pytest_cache/
 backend/.ruff_cache/
 backend/**/__pycache__/
 backend/**/*.py[cod]
+
+# Local development server logs
+frontend/.server.*.log
 
 # Editors / OS
 .idea/

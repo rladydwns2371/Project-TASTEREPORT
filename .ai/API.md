@@ -1,6 +1,6 @@
 # Taste Report API
 
-마지막 갱신: 2026-10-09
+마지막 갱신: 2026-11-17
 
 ## 표기
 
@@ -30,7 +30,7 @@
 
 ### `GET /api/catalog/movies/search`
 
-Wikidata에서 영화 제목을 검색하고 Wikimedia Commons에서 재사용 가능한 이미지를 조회한다. 별도 API 키는 필요하지 않으며 서버가 공급자 요청과 이미지별 라이선스 정보를 정규화한다.
+Wikidata에서 영화 제목을 검색하고 Wikimedia Commons에서 재사용 가능한 이미지를 조회한다. 한글 검색은 한국어 위키백과 검색 결과의 Wikidata ID를 후보에 보완해 한국어 별칭이 부족한 외국 영화도 찾는다. 별도 API 키는 필요하지 않으며 서버가 공급자 요청과 이미지별 라이선스 정보를 정규화한다.
 
 Query:
 
@@ -39,7 +39,7 @@ Query:
 
 ### `GET /api/catalog/music/search`
 
-인증키가 필요 없는 Apple iTunes Search API에서 가수 또는 곡을 검색한다.
+인증키가 필요 없는 Apple iTunes Search API에서 가수 또는 곡을 검색한다. 한국어 표시 언어를 요청하며, 명백한 피아노·MR·노래방·커버·연주 버전은 제외하고 한글 가수 검색에서는 한국 관련 신호를 우선 정렬한다.
 
 Query:
 
@@ -98,15 +98,9 @@ Query:
 - 어댑터: `backend/app/providers/wikidata.py`, `backend/app/providers/itunes.py`
 - 테스트: `backend/tests/test_catalog.py`
 
-## Proposed
+### `POST /api/reports/{theme}/analyze`
 
-아래 분석 API는 아직 구현되지 않았다. 실제 구현 전 질문 ID와 오류 정책을 확정한다.
-
-질문 ID와 분석 역할의 기준 목록은 `.ai/PRODUCT.md`의 영화·음악 질문지 화면 사양을 따른다. 프론트엔드와 백엔드는 한국어 표시 문구가 아니라 이 고정 ID로 계약한다.
-
-### `POST /api/reports/movie/analyze`
-
-질문별 역할을 보존한 영화 답변을 분석해 구조화된 리포트를 반환한다.
+`theme`은 `movie` 또는 `music`이다. 질문별 역할을 보존한 답변으로 공유 카드에 필요한 짧은 구조화 결과를 반환한다. Claude 호출은 12초로 제한하며 타임아웃·사용량 제한·출력 오류가 발생하면 동일 계약의 답변 기반 안전 카드를 HTTP 200으로 반환한다.
 
 요청 핵심 형태:
 
@@ -115,11 +109,12 @@ Query:
   "theme": "movie",
   "answers": [
     {
-      "question_id": "life_movie",
+      "question_id": "movie_life_movie",
       "role": "core_positive_preference",
       "content": {
-        "provider": "provider-name",
-        "provider_id": "movie-id",
+        "provider": "wikidata",
+        "provider_id": "Q488222",
+        "item_type": "movie",
         "title": "영화 제목",
         "release_year": 2024
       },
@@ -129,41 +124,35 @@ Query:
 }
 ```
 
-응답에 필요한 범주:
+영화 응답은 `generated_by`, `score`, `grade`, `character`, `one_liner`, `axes` 5개, `highlight`, `evidence` 2개, `representative_title`, `palette_id`를 포함한다. 음악은 점수·등급 대신 `rarity_percent`를 포함한다. `generated_by`는 `claude | fallback`이다.
 
-- `character`: 캐릭터명, 이미지 방향, 핵심 키워드
-- `one_liner`: AI 한줄평
-- `scorecard`: 재미용 지표와 짧은 근거
-- `insights`: 답변 근거가 연결된 해석
-- `representative_content`: 대표 선택과 이유
-- `surprising_choice`: 의외의 선택과 이유
-- `recommendations`: 실재 여부가 확인된 추천 3개와 연결 이유
-- `disclaimer`: AI 추정·재미용 안내
+유효한 요청은 AI 장애가 있어도 200을 반환한다. 만료·무효 API 키도 안전 카드로 전환되며 서버 로그에는 키 값 없이 인증 오류 종류만 남긴다. 질문 ID·역할·필수 질문 계약 오류만 422다. `generated_by`는 모델 출력이 아니라 서버가 실제 호출 경로에 따라 확정한다.
 
-## 분석 API 공통 오류 계약 후보
+### `POST /api/reports/{theme}/recommendations`
+
+분석과 동일한 요청 본문을 받는다. 프론트는 카드 요청과 동시에 시작하지만 카드 화면 전환을 이 응답까지 기다리지 않는다. Claude에게 후보 5개를 요청하고 3개보다 적으면 한 번 보정한다. 후보 수 부족만으로 구조화 응답 전체를 폐기하지 않으며, 영화는 Wikidata, 음악은 Apple 카탈로그에서 병렬 확인해 최대 3개를 반환한다.
 
 ```json
 {
-  "error": {
-    "code": "ANALYSIS_TIMEOUT",
-    "message": "분석 시간이 길어지고 있습니다. 다시 시도해 주세요.",
-    "request_id": "optional-id"
-  }
+  "items": [
+    {
+      "title": "추천 제목",
+      "creator": "감독 또는 아티스트",
+      "release_year": 2024,
+      "reason": "사용자 답변과 연결되는 짧은 이유",
+      "origin": "korea",
+      "genre": "드라마",
+      "display_title": "추천 제목",
+      "image_url": "https://...",
+      "external_url": "https://..."
+    }
+  ],
+  "complete": true,
+  "message": null
 }
 ```
 
-오류 코드 후보:
-
-| 코드 | 의미 |
-|---|---|
-| `VALIDATION_ERROR` | 요청 구조 또는 필수 답변 오류 |
-| `CATALOG_PROVIDER_UNAVAILABLE` | 콘텐츠 검색 공급자 장애 |
-| `CONTENT_NOT_FOUND` | 선택 콘텐츠를 식별할 수 없음 |
-| `ANALYSIS_TIMEOUT` | AI 분석 시간 초과 |
-| `ANALYSIS_INVALID_OUTPUT` | AI 구조화 응답 검증 실패 |
-| `RATE_LIMITED` | 외부 공급자 또는 서비스 사용량 제한 |
-
-HTTP 상태와 사용자 메시지는 구현 시 함께 확정한다.
+일부 후보만 확인되면 확인된 항목과 `complete: false`를 반환한다. Claude·카탈로그 장애가 발생해도 빈 `items`와 재시도 메시지를 HTTP 200으로 반환해 카드 결과와 격리한다. Claude 인증 설정 오류는 `AI 연결 설정을 확인하지 못해 추천을 만들지 못했어요.`로 구분한다. 테마·답변 계약 오류만 422다.
 
 ## API 변경 규칙
 

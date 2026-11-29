@@ -124,6 +124,7 @@ export async function searchMusic(query: string, entity: 'artist' | 'track', sig
       detail: item.detail ?? undefined,
       accent: accentFromId(item.provider_id),
       releaseYear: item.release_year ?? undefined,
+      imageUrl: item.image_url ?? undefined,
       sourceUrl: item.external_url ?? undefined,
     })),
     hasMore: payload.has_more,

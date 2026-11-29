@@ -21,7 +21,9 @@ def get_wikidata_provider(
     return WikidataMovieProvider(settings)
 
 
-def get_itunes_provider(settings: Annotated[Settings, Depends(get_settings)]) -> ItunesMusicProvider:
+def get_itunes_provider(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ItunesMusicProvider:
     return ItunesMusicProvider(settings)
 
 
@@ -41,7 +43,9 @@ async def search_movies(
     try:
         return await provider.search(query.strip(), page)
     except CatalogProviderRateLimitError:
-        return error_response(429, "RATE_LIMITED", "영화 검색 요청이 많습니다. 잠시 후 다시 시도해 주세요.")
+        return error_response(
+            429, "RATE_LIMITED", "영화 검색 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+        )
     except CatalogProviderUnavailableError:
         return error_response(
             503,
@@ -60,7 +64,9 @@ async def search_music(
     try:
         return await provider.search(query.strip(), entity, limit)
     except CatalogProviderRateLimitError:
-        return error_response(429, "RATE_LIMITED", "음악 검색 요청이 많습니다. 잠시 후 다시 시도해 주세요.")
+        return error_response(
+            429, "RATE_LIMITED", "음악 검색 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+        )
     except CatalogProviderUnavailableError:
         return error_response(
             503,

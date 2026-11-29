@@ -1,2 +1,1 @@
 """Taste Report API package."""
-

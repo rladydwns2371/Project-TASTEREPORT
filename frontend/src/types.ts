@@ -81,6 +81,7 @@ export type MusicCatalogItem = {
   detail?: string
   accent: string
   releaseYear?: number
+  imageUrl?: string
   sourceUrl?: string
 }
 

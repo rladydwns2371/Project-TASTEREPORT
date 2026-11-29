@@ -15,6 +15,7 @@
 3. 작업이 제품 동작에 영향을 주면 `.ai/PRODUCT.md`
 4. 구조·의존성·데이터 흐름을 바꾸면 `.ai/ARCHITECTURE.md`
 5. API를 만들거나 변경하면 `.ai/API.md`
+6. 배포를 준비하거나 운영 위험을 점검하면 `.ai/DEPLOYMENT.md`
 
 문서와 코드가 다르면 추측하지 말고 실제 코드와 실행 결과를 확인한다. 불일치를 발견하면 작업 범위 안에서 문서를 함께 갱신한다.
 
@@ -38,6 +39,7 @@ taste-report/
 │  ├─ ARCHITECTURE.md
 │  ├─ STATE.md
 │  ├─ API.md
+│  ├─ DEPLOYMENT.md
 │  └─ WORKLOG.md
 ├─ frontend/               # React + TypeScript + Vite
 ├─ backend/                # FastAPI
@@ -140,6 +142,7 @@ cd backend
 - `.ai/ARCHITECTURE.md`: 기술 구조, 경계, 데이터 흐름, 환경 변수.
 - `.ai/STATE.md`: 지금 상태, 결정, 다음 작업, 백로그, 블로커.
 - `.ai/API.md`: 구현된 API 계약과 제안 중인 API를 명확히 구분.
+- `.ai/DEPLOYMENT.md`: 배포 구성, 환경 변수, 성능 측정, 비용·보안 체크리스트.
 - `.ai/WORKLOG.md`: 완료된 작업과 검증 결과를 최신 항목이 위로 오도록 기록.
 
 Issue·PR 템플릿과 팀 승인 절차는 이 개인 프로젝트의 기본 규칙에 포함하지 않는다. Git 커밋·푸시·PR 생성은 사용자가 요청한 경우에만 수행한다.

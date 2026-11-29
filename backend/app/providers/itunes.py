@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -16,6 +17,10 @@ MusicEntity = Literal["artist", "track"]
 
 _CACHE_TTL_SECONDS = 60.0
 _cache: dict[tuple[str, MusicEntity, int], tuple[float, CatalogSearchResponse]] = {}
+_NON_ORIGINAL_TRACK = re.compile(
+    r"(?:karaoke|instrumental|piano|cover|노래방|피아노|반주|커버|\bmr\b|\binst\.?\b)",
+    re.IGNORECASE,
+)
 
 
 class ItunesMusicProvider:
@@ -41,6 +46,7 @@ class ItunesMusicProvider:
                 "entity": "musicArtist" if entity == "artist" else "song",
                 "limit": limit,
                 "explicit": "No",
+                "lang": "ko_kr",
             },
         )
         raw_results = payload.get("results", [])
@@ -50,10 +56,16 @@ class ItunesMusicProvider:
         items: list[CatalogItem] = []
         seen_ids: set[str] = set()
         for raw in raw_results:
+            if entity == "track" and self._is_obvious_non_original(raw):
+                continue
             item = self._map_item(raw, entity)
             if item and item.provider_id not in seen_ids:
                 seen_ids.add(item.provider_id)
                 items.append(item)
+
+        if entity == "artist" and any("가" <= character <= "힣" for character in query):
+            items.sort(key=self._korean_artist_rank)
+            items = items[:8]
 
         result = CatalogSearchResponse(
             items=items,
@@ -62,7 +74,7 @@ class ItunesMusicProvider:
             attribution=CatalogAttribution(
                 provider="itunes",
                 label="Apple iTunes Search",
-                notice="Search results provided by the Apple iTunes Search API.",
+                notice="Apple iTunes Search API의 한국어 표시 결과예요. 동명이인은 Apple 링크에서 확인해 주세요.",
                 url="https://www.apple.com/itunes/",
             ),
         )
@@ -126,5 +138,22 @@ class ItunesMusicProvider:
             subtitle=str(artist),
             detail=str(raw.get("collectionName")) if raw.get("collectionName") else None,
             release_year=release_year,
+            image_url=raw.get("artworkUrl100"),
             external_url=raw.get("trackViewUrl"),
         )
+
+    @staticmethod
+    def _is_obvious_non_original(raw: Any) -> bool:
+        if not isinstance(raw, dict):
+            return False
+        searchable = " ".join(
+            str(raw.get(key) or "")
+            for key in ("trackName", "artistName", "collectionName")
+        )
+        return bool(_NON_ORIGINAL_TRACK.search(searchable))
+
+    @staticmethod
+    def _korean_artist_rank(item: CatalogItem) -> tuple[int, int]:
+        has_hangul = any("가" <= character <= "힣" for character in item.title)
+        korean_genre = "K-Pop" in (item.subtitle or "") or "한국" in (item.subtitle or "")
+        return (0 if has_hangul or korean_genre else 1, 0 if korean_genre else 1)

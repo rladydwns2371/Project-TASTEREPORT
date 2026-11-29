@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MusicFlow } from './MusicFlow'
 import { MOVIE_QUESTIONS } from './questionnaire'
-import type { CatalogItem, MovieAnswer, MovieQuestion, MovieQuestionId } from './types'
+import { analyzeMovie, recommendMovie, type MovieReport, type Recommendation } from './reportApi'
+import type { CatalogItem, MovieAnswer, MovieQuestion } from './types'
 import { useMovieCatalogSearch } from './useCatalogSearch'
+import { MOVIE_STORAGE_KEY, readAppRoute, returnHome, routeHash } from './navigation'
 
 type Screen = 'theme' | 'questionnaire' | 'music' | 'review' | 'analyzing' | 'report'
 
-const STORAGE_KEY = 'taste-report:movie-draft:v3'
-
 function readDraft(): MovieAnswer[] {
   try {
-    const value = window.sessionStorage.getItem(STORAGE_KEY)
+    const value = window.sessionStorage.getItem(MOVIE_STORAGE_KEY)
     return value ? (JSON.parse(value) as MovieAnswer[]) : []
   } catch {
     return []
@@ -33,13 +33,57 @@ function answerLabel(question: MovieQuestion, answer?: MovieAnswer) {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('theme')
-  const [step, setStep] = useState(0)
+  const initialRoute = useRef(readAppRoute())
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (initialRoute.current.theme === 'music') return 'music'
+    if (initialRoute.current.theme === 'movie') {
+      if (initialRoute.current.view === 'report' || initialRoute.current.view === 'analyzing') return 'review'
+      return initialRoute.current.view === 'questionnaire' ? 'questionnaire' : initialRoute.current.view
+    }
+    return 'theme'
+  })
+  const [step, setStep] = useState(initialRoute.current.step)
   const [answers, setAnswers] = useState<MovieAnswer[]>(readDraft)
+  const [report, setReport] = useState<MovieReport | null>(null)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [recommendationLoading, setRecommendationLoading] = useState(false)
+  const [recommendationError, setRecommendationError] = useState<string | null>(null)
 
   useEffect(() => {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(answers))
+    window.sessionStorage.setItem(MOVIE_STORAGE_KEY, JSON.stringify(answers))
   }, [answers])
+
+  useEffect(() => {
+    const onHistory = () => {
+      const route = readAppRoute()
+      if (route.theme === 'home') {
+        setScreen('theme')
+        setStep(0)
+      } else if (route.theme === 'music') {
+        setScreen('music')
+      } else {
+        setStep(route.step)
+        setScreen(route.view === 'questionnaire' ? 'questionnaire' : route.view)
+      }
+    }
+    window.addEventListener('popstate', onHistory)
+    return () => window.removeEventListener('popstate', onHistory)
+  }, [])
+
+  const historyReady = useRef(false)
+  useEffect(() => {
+    if (screen === 'music') {
+      historyReady.current = true
+      return
+    }
+    const nextHash = screen === 'theme' ? '#/' : routeHash('movie', screen, step)
+    if (window.location.hash !== nextHash) {
+      const method = historyReady.current ? 'pushState' : 'replaceState'
+      window.history[method](null, '', nextHash)
+    }
+    historyReady.current = true
+  }, [screen, step])
 
   const saveAnswer = (answer: MovieAnswer) => {
     setAnswers((current) => [
@@ -48,11 +92,28 @@ export default function App() {
     ])
   }
 
-  const finishAnalysis = () => setScreen('report')
+  const runAnalysis = useCallback(async () => {
+    setAnalysisError(null)
+    setRecommendations([])
+    setRecommendationError(null)
+    setRecommendationLoading(true)
+    void recommendMovie(answers).then((result) => {
+      setRecommendations(result.items)
+      setRecommendationError(result.complete ? null : result.message ?? null)
+    }).catch(() => setRecommendationError('추천을 잠시 준비하지 못했어요.')).finally(() => setRecommendationLoading(false))
+    try {
+      const nextReport = await analyzeMovie(answers)
+      setReport(nextReport)
+      setScreen('report')
+    } catch (error) {
+      setAnalysisError(error instanceof Error ? error.message : 'AI 분석 중 문제가 생겼습니다.')
+    }
+  }, [answers])
 
   const restart = () => {
-    window.sessionStorage.removeItem(STORAGE_KEY)
+    window.sessionStorage.removeItem(MOVIE_STORAGE_KEY)
     setAnswers([])
+    setRecommendations([])
     setStep(0)
     setScreen('theme')
   }
@@ -61,9 +122,13 @@ export default function App() {
     return <ThemeSelection onSelect={(theme) => setScreen(theme === 'movie' ? 'questionnaire' : 'music')} />
   }
   if (screen === 'music') return <MusicFlow onExit={() => setScreen('theme')} />
-  if (screen === 'analyzing') return <AnalyzingScreen onComplete={finishAnalysis} />
-  if (screen === 'report') {
-    return <ReportScreen answers={answers} onEdit={() => setScreen('review')} onRestart={restart} />
+  if (screen === 'analyzing') return <AnalyzingScreen error={analysisError} onAnalyze={runAnalysis} onBack={() => setScreen('review')} />
+  if (screen === 'report' && report) {
+    return <ReportScreen recommendationError={recommendationError} recommendationLoading={recommendationLoading} recommendations={recommendations} report={report} onEdit={() => setScreen('review')} onRestart={restart} onRetryRecommendations={() => {
+      setRecommendationLoading(true)
+      setRecommendationError(null)
+      void recommendMovie(answers).then((result) => { setRecommendations(result.items); setRecommendationError(result.complete ? null : result.message ?? null) }).catch(() => setRecommendationError('추천을 잠시 준비하지 못했어요.')).finally(() => setRecommendationLoading(false))
+    }} />
   }
   if (screen === 'review') {
     return (
@@ -80,6 +145,7 @@ export default function App() {
 
   return (
     <QuestionScreen
+      key={MOVIE_QUESTIONS[step].id}
       answer={movieAnswer(MOVIE_QUESTIONS[step], answers)}
       answers={answers}
       onAnswer={saveAnswer}
@@ -278,7 +344,7 @@ function QuestionScreen({ question, answer, answers, step, onAnswer, onBack, onN
 function TopBar({ dark = false }: { dark?: boolean }) {
   return (
     <header className={dark ? 'top-bar dark' : 'top-bar'}>
-      <span className="logo">TASTE <b>REPORT</b></span>
+      <button className="logo" onClick={returnHome} type="button" aria-label="홈으로 돌아가기">TASTE <b>REPORT</b></button>
       <span className="theme-label"><i /> MOVIE TEST · PREVIEW</span>
     </header>
   )
@@ -482,15 +548,25 @@ function ReviewScreen({ answers, onEdit, onAnalyze }: { answers: MovieAnswer[], 
   )
 }
 
-function AnalyzingScreen({ onComplete }: { onComplete: () => void }) {
+function AnalyzingScreen({ error, onAnalyze, onBack }: { error: string | null, onAnalyze: () => Promise<void>, onBack: () => void }) {
   const stages = ['답변의 역할을 정리하고 있어요', '영화 사이의 공통점을 찾고 있어요', '의외의 선택을 비교하고 있어요', '취향 성적표를 완성하고 있어요']
   const [active, setActive] = useState(0)
+  const [elapsed, setElapsed] = useState(0)
+  const started = useRef(false)
 
   useEffect(() => {
-    const interval = window.setInterval(() => setActive((value) => Math.min(value + 1, stages.length - 1)), 700)
-    const timer = window.setTimeout(onComplete, 3200)
-    return () => { window.clearInterval(interval); window.clearTimeout(timer) }
-  }, [onComplete, stages.length])
+    const startedAt = Date.now()
+    const interval = window.setInterval(() => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000)
+      setElapsed(seconds)
+      setActive(seconds < 3 ? 0 : seconds < 7 ? 1 : seconds < 10 ? 2 : 3)
+    }, 1000)
+    if (!started.current) {
+      started.current = true
+      void onAnalyze()
+    }
+    return () => { window.clearInterval(interval) }
+  }, [onAnalyze, stages.length])
 
   return (
     <main className="analyzing-page">
@@ -502,92 +578,66 @@ function AnalyzingScreen({ onComplete }: { onComplete: () => void }) {
           <em className="floating-word word-one">CONTEXT</em><em className="floating-word word-two">PATTERN</em><em className="floating-word word-three">SURPRISE</em>
         </div>
         <div className="analysis-copy">
-          <p className="kicker">AI TASTE LAB · SAMPLE MODE</p>
+          <p className="kicker">AI TASTE LAB · CLAUDE</p>
           <h1>취향의 모양을<br />찾고 있어요.</h1>
           <ul>{stages.map((stage, index) => <li className={index <= active ? 'active' : ''} key={stage}><span>{index < active ? '✓' : index === active ? '●' : '○'}</span>{stage}</li>)}</ul>
+          <p className="analysis-elapsed">분석 시작 후 {elapsed}초 · 보통 5~12초 안에 카드가 먼저 완성돼요.</p>
           <p className="disclaimer">이번 결과는 재미를 위한 취향 콘텐츠예요.<br />성격이나 능력을 진단하지 않아요.</p>
+          {error && <div className="analysis-error"><strong>{error}</strong><div><button onClick={() => void onAnalyze()} type="button">다시 분석하기</button><button onClick={onBack} type="button">답변 확인</button></div></div>}
         </div>
       </section>
     </main>
   )
 }
 
-function getAnswerTitle(answers: MovieAnswer[], id: MovieQuestionId, fallback: string) {
-  return answers.find((answer) => answer.questionId === id)?.content?.title ?? fallback
-}
-
-function ReportScreen({ answers, onEdit, onRestart }: { answers: MovieAnswer[], onEdit: () => void, onRestart: () => void }) {
-  const lifeMovie = getAnswerTitle(answers, 'movie_life_movie', '오래 마음에 남은 영화')
-  const outsideMovie = getAnswerTitle(answers, 'movie_outside_taste', '뜻밖의 한 편')
-  const genre = answers.find((answer) => answer.questionId === 'movie_primary_genre')?.options?.join('·') ?? '드라마'
-
+function ReportScreen({ report, recommendations, recommendationLoading, recommendationError, onRetryRecommendations, onEdit, onRestart }: { report: MovieReport, recommendations: Recommendation[], recommendationLoading: boolean, recommendationError: string | null, onRetryRecommendations: () => void, onEdit: () => void, onRestart: () => void }) {
   return (
     <main className="report-page">
       <TopBar dark />
       <section className="report-hero">
-        <div className="score-block"><span>AI TASTE SCORE</span><strong>87</strong><small>/ 100</small><em>A · 장면 뒤를 읽는 관객</em></div>
+        <div className="score-block"><span>AI TASTE SCORE</span><strong>{report.score}</strong><small>/ 100</small><em>{report.grade} · {report.character.name}</em></div>
         <div className="hero-report-copy">
           <p className="kicker">YOUR MOVIE TASTE</p>
-          <h1>끝난 장면을<br />오래 붙잡는 관객</h1>
-          <p>명작이라는 이름보다, 보고 난 뒤 내 안에 무엇이 남았는지를 더 믿는 편이에요.</p>
-          <div className="viewpoint"><span>평론가의 시선 <b>68</b></span><i><em /></i><span><b>32</b> 대중의 시선</span></div>
-          <small>AI가 이번 답변을 고정 기준으로 추정한 재미용 점수예요.</small>
+          <h1>{report.character.emoji} {report.one_liner}</h1>
+          <p>{report.character.tagline}</p>
+          <div className="tag-row">{report.character.keywords.map((keyword) => <span key={keyword}>#{keyword}</span>)}</div>
+          <small className={report.generated_by === 'fallback' ? 'analysis-source-notice fallback' : 'analysis-source-notice'}>{report.generated_by === 'fallback' ? '현재 AI 연결을 사용하지 못해 답변 기반 안전 카드가 표시됐어요. 서로 다른 답변도 결과가 비슷할 수 있어요.' : 'Claude가 이번 답변을 읽고 만든 재미용 취향 카드예요.'}</small>
         </div>
       </section>
 
-      <ShareCardSection genre={genre} />
+      <ShareCardSection recommendations={recommendations} report={report} />
 
-      <section className="character-section report-section">
+      <section className="character-section report-section compact-insight">
         <span className="section-index">01</span>
-        <div className="character-art"><span>✦</span><i /><b>AFTER<br />GLOW</b></div>
-        <div><p className="kicker">TASTE CHARACTER</p><h2>엔딩 크레딧<br />잔류자</h2><p>이야기가 끝나도 감정은 한참 뒤에 퇴장하는 타입. <b>{lifeMovie}</b>처럼 한 장면이 오래 남는 영화를 자기만의 언어로 기억해요.</p><div className="tag-row"><span>#여운수집</span><span>#인물의선택</span><span>#최애는별개</span></div></div>
+        <div className="character-art"><img alt="취향 캐릭터" src={`/characters/${report.character.visual_id}.svg`} /><i /><b>{report.representative_title}</b></div>
+        <div><p className="kicker">WHAT AI FOUND</p><h2>{report.highlight}</h2><ul>{report.evidence.map((item, index) => <li key={item.question_id}><span>0{index + 1}</span>{item.observation}</li>)}</ul></div>
       </section>
 
       <section className="dna-section report-section light-section">
         <div className="section-heading"><span className="section-index">02</span><div><p className="kicker">CINEMA DNA</p><h2>취향을 이루는<br />다섯 개의 축</h2></div></div>
         <div className="dna-list">
-          {[
-            ['사건 추진', '감정의 여운', 82], ['인물 중심', '세계·아이디어', 71], ['익숙한 안정감', '낯선 실험성', 58], ['현실 밀착', '상상 확장', 46], ['명확한 결말', '열린 해석', 76],
-          ].map(([left, right, score]) => <div key={left as string}><p><span>{left}</span><b>{right}</b></p><i><em style={{ left: `${score}%` }} /></i></div>)}
+          {report.axes.map(({ left, right, score }) => <div key={left}><p><span>{left}</span><b>{right}</b></p><i><em style={{ left: `${score}%` }} /></i></div>)}
         </div>
-        <blockquote>“복잡한 세계관도 결국<br />한 사람의 선택으로 기억하는 편.”</blockquote>
-      </section>
-
-      <section className="insight-section report-section">
-        <span className="section-index">03</span>
-        <div className="insight-title"><p className="kicker">WHAT AI FOUND</p><h2>말한 장르는 {genre},<br />반복해서 고른 건 ‘관계의 잔상’</h2></div>
-        <div className="insight-copy"><p>표면에서는 {genre} 장르를 골랐지만, 선택한 영화들 사이에는 관계가 바뀐 뒤에도 오래 남는 감정이 반복돼요. 장르보다 인물이 어떤 선택을 하고 무엇을 남기는지가 더 중요한 기준으로 보여요.</p><ul><li><span>01</span>{lifeMovie}에서 선택 이후의 감정을 중요하게 봤어요.</li><li><span>02</span>{outsideMovie}은 익숙한 장르 밖에서도 같은 기준이 작동한다는 단서예요.</li></ul></div>
-      </section>
-
-      <section className="boundary-section report-section light-section">
-        <span className="section-index">04</span>
-        <div><p className="kicker">TASTE BORDER</p><h2>취향의 경계는<br />장르보다 마음에 있어요.</h2><p>낯선 형식도 인물의 감정선을 붙잡을 수 있다면 기꺼이 넘어가요. 반대로 유명한 작품이어도 내 안에 질문을 남기지 못하면 조금 멀어질 가능성이 보여요.</p></div>
-        <div className="quote-card"><small>당신에게 영화가 남는 순간</small><strong>“결말을 이해한 순간보다,<br />그 선택을 다시 생각하게 될 때.”</strong><span>기억한 표현과 선택 작품을 함께 본 AI 추정</span></div>
-      </section>
-
-      <section className="role-section report-section">
-        <span className="section-index">05</span><div className="role-label">IF YOU WERE IN A MOVIE</div><h2>마지막 장면에서<br />말없이 다시 돌아오는 조력자</h2><p>모두가 떠난 뒤, 주인공 옆 빈자리에 조용히 앉는 장면으로 등장해요.</p><blockquote>“답을 주러 온 건 아니에요.<br />혼자 두지 않으려고 왔어요.”</blockquote><small>실제 영화 대사가 아닌, 결과를 위해 만든 문장이에요.</small>
+        <blockquote>“{report.one_liner}”</blockquote>
       </section>
 
       <section className="recommend-section report-section light-section">
-        <div className="section-heading"><span className="section-index">06</span><div><p className="kicker">AI GUESSED IT</p><h2>이미 좋아하고 있을 것 같은<br />영화 세 편</h2><p>입력한 작품은 빼고, 같은 감독만 고르는 쉬운 추론도 피했어요.</p></div></div>
-        <div className="recommend-grid">
-          {[['01', '애프터썬', '2022', '기억 속 장면이 시간이 흐른 뒤 다른 감정으로 돌아오는 영화'], ['02', '괴물', '2023', '시선이 바뀔 때마다 인물의 선택이 새롭게 읽히는 영화'], ['03', '패스트 라이브즈', '2023', '말하지 않은 가능성과 관계의 잔상이 오래 남는 영화']].map(([no, title, year, reason]) => <article key={title}><span>{no}</span><div className="fake-poster"><b>{title.slice(0, 2)}</b></div><small>AI PICK · {year}</small><h3>{title}</h3><p>{reason}</p></article>)}
-        </div>
+        <div className="section-heading"><span className="section-index">03</span><div><p className="kicker">AI GUESSED IT</p><h2>취향 카드 다음에 도착한<br />영화 추천</h2><p>카드를 기다리게 하지 않고, 실제 작품인지 따로 확인했어요.</p></div></div>
+        {recommendationLoading && <div className="recommend-loading">추천 후보의 제목과 실제 작품 여부를 확인하고 있어요…</div>}
+        {recommendations.length > 0 && <div className="recommend-grid">{recommendations.map((item, index) => <article key={`${item.title}-${index}`}><span>0{index + 1}</span><div className={item.image_url ? 'fake-poster has-image' : 'fake-poster'}>{item.image_url ? <img alt={`${item.display_title} 관련 이미지`} src={item.image_url} /> : <b>{item.display_title.slice(0, 2)}</b>}</div>{item.image_credit_url && <small className="poster-credit"><a href={item.image_credit_url} rel="noreferrer" target="_blank">{item.image_credit_label}</a></small>}<small>{item.origin === 'korea' ? '국내' : '해외'} · {item.genre}{item.release_year ? ` · ${item.release_year}` : ''}</small><h3>{item.display_title}</h3>{item.display_title !== item.title && <p className="original-title">원제 · {item.title}</p>}<p>{item.reason}</p></article>)}</div>}
+        {recommendationError && !recommendationLoading && <div className="recommend-retry"><span>{recommendationError}</span><button onClick={onRetryRecommendations} type="button">추천 다시 받기</button></div>}
       </section>
 
-      <section className="verdict-section"><p className="kicker">FINAL VERDICT</p><h2>좋은 영화는 끝나는 것이 아니라,<br />당신 안에서 한 장면 더 찍혀요.</h2><p>당신은 영화를 보고 끝내는 관객이 아니라, 인물의 선택이 왜 그 장면에 놓였는지 한 번 더 읽는 관객이에요.</p></section>
-
-      <footer className="report-footer"><div><strong>지금은 샘플 리포트예요.</strong><small>실제 AI 연결 후 답변 근거와 검증된 작품 정보로 교체됩니다.</small></div><div><button onClick={onEdit} type="button">답변 수정</button><button className="accent-button" onClick={onRestart} type="button">처음부터 다시 ↗</button></div></footer>
+      <footer className="report-footer"><div><strong>이번 답변만으로 만든 재미용 취향 콘텐츠예요.</strong><small>성격이나 능력을 진단하는 결과가 아니에요.</small><a className="openmoji-credit" href="https://openmoji.org/" rel="noreferrer" target="_blank">Character by OpenMoji · CC BY-SA 4.0</a></div><div><button onClick={onEdit} type="button">답변 수정</button><button className="accent-button" onClick={onRestart} type="button">처음부터 다시 ↗</button></div></footer>
     </main>
   )
 }
 
-function ShareCardSection({ genre }: { genre: string }) {
+function ShareCardSection({ report, recommendations }: { report: MovieReport, recommendations: Recommendation[] }) {
   const [saved, setSaved] = useState(false)
 
   const saveCard = async () => {
-    const didSave = await downloadShareCard(genre)
+    const didSave = await downloadShareCard(report, recommendations)
     if (didSave) {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 1800)
@@ -598,18 +648,20 @@ function ShareCardSection({ genre }: { genre: string }) {
     <section className="share-card-section">
       <div className="share-card-copy">
         <p className="kicker">SHARE YOUR SCORE</p>
-        <h2>인스타에 바로 올릴<br />한 장짜리 성적표</h2>
-        <p>긴 리포트를 읽기 전에 점수, 관점, 캐릭터가 한눈에 보이도록 9:16 카드로 정리했어요.</p>
-        <span>버튼을 누르면 인스타 스토리 비율의 PNG 이미지로 바로 저장돼요.</span>
+        <h2>한 장에 담아보는<br />나의 영화 취향 성적표</h2>
+        <p>점수와 캐릭터뿐 아니라 AI 핵심 발견, 답변 근거, 취향의 다섯 축과 추천까지 현재 리포트의 정보를 한 장에 담았어요.</p>
+        <span>버튼을 누르면 휴대폰에서 보기 좋은 9:16 PNG 이미지로 저장돼요.</span>
       </div>
       <div className="story-card-column">
-        <div className="story-card" aria-label="인스타그램 스토리용 영화 취향 성적표 미리보기">
+        <div className={`story-card movie-story-full palette-${report.palette_id}`} aria-label="공유용 영화 취향 성적표 미리보기">
           <header><span>TASTE REPORT</span><small>MOVIE · 2026</small></header>
-          <div className="story-score"><small>나의 영화 취향 점수</small><strong>87</strong><em>점</em></div>
-          <div className="story-grade">A · 장면 뒤를 읽는 관객</div>
-          <div className="story-character"><small>MY TASTE CHARACTER</small><h3>엔딩 크레딧<br />잔류자</h3><p>좋은 영화는 끝나는 것이 아니라,<br />내 안에서 한 장면 더 찍힌다.</p></div>
-          <div className="story-meta"><span>#여운수집</span><span>#{genre.split('·')[0]}</span><span>#인물의선택</span></div>
-          <footer><span>평론가 68 : 32 대중</span><b>나도 테스트하기 ↗</b></footer>
+          <section className="movie-story-summary"><div><small>MY MOVIE SCORE</small><strong>{report.score}<em>점</em></strong><b>{report.grade} · {report.character.name}</b></div><img alt="영화 취향 캐릭터" src={`/characters/${report.character.visual_id}.svg`} /></section>
+          <section className="movie-story-character"><h3>{report.one_liner}</h3><p>{report.character.tagline}</p></section>
+          <div className="story-meta">{report.character.keywords.map((keyword) => <span key={keyword}>#{keyword}</span>)}</div>
+          <section className="movie-story-finding"><small>WHAT AI FOUND</small><p>{report.highlight}</p><ul>{report.evidence.map((item) => <li key={item.question_id}>{item.observation}</li>)}</ul></section>
+          <section className="movie-story-axes"><small>CINEMA DNA · 5 AXES</small>{report.axes.map((axis) => <div key={axis.left}><span>{axis.left}</span><i><em style={{ left: `${axis.score}%` }} /></i><b>{axis.right}</b></div>)}</section>
+          <section className="movie-story-picks"><small>AI RECOMMENDS</small>{recommendations.length ? <ol>{recommendations.slice(0, 3).map((item) => <li key={item.title}>{item.display_title}</li>)}</ol> : <p>추천 작품을 확인하고 있어요.</p>}</section>
+          <footer><span>대표 선택 · {report.representative_title}</span><b>{report.generated_by === 'fallback' ? '답변 기반 안전 카드' : 'CLAUDE AI 분석'}</b></footer>
         </div>
         <button className="save-card-button" onClick={() => void saveCard()} type="button">
           {saved ? '저장 완료 ✓' : '카드 이미지로 저장 ↓'}
@@ -619,7 +671,7 @@ function ShareCardSection({ genre }: { genre: string }) {
   )
 }
 
-async function downloadShareCard(genre: string) {
+async function downloadShareCard(report: MovieReport, recommendations: Recommendation[]) {
   await document.fonts.ready
   const canvas = document.createElement('canvas')
   canvas.width = 1080
@@ -628,13 +680,13 @@ async function downloadShareCard(genre: string) {
   if (!context) return false
 
   const ink = '#ffffff'
-  const blue = '#5a73ff'
-  const lime = '#d9ff43'
-  const coral = '#ff6b4a'
-  context.fillStyle = blue
+  const palette = movieCardPalette(report.palette_id)
+  const lime = palette.accent
+  const coral = palette.sticker
+  context.fillStyle = palette.background
   context.fillRect(0, 0, canvas.width, canvas.height)
 
-  context.strokeStyle = 'rgba(255,255,255,.16)'
+  context.strokeStyle = 'rgba(255,255,255,.12)'
   context.lineWidth = 3
   for (const radius of [230, 350, 470]) {
     context.beginPath()
@@ -650,60 +702,83 @@ async function downloadShareCard(genre: string) {
   context.fillText('MOVIE · 2026', 1004, 92)
   context.textAlign = 'left'
 
-  context.font = '400 32px "Jua", "Malgun Gothic", sans-serif'
-  context.fillText('나의 영화 취향 점수', 76, 260)
-  context.fillStyle = lime
-  context.font = '700 420px "DM Sans", sans-serif'
-  context.fillText('87', 50, 640)
-  context.fillStyle = ink
-  context.font = '400 38px "Jua", "Malgun Gothic", sans-serif'
-  context.fillText('점', 640, 610)
+  const characterImage = await loadCardImage(`/characters/${report.character.visual_id}.svg`)
+  if (characterImage) context.drawImage(characterImage, 770, 150, 230, 230)
 
-  context.save()
-  context.translate(76, 720)
-  context.rotate(-Math.PI / 90)
+  context.fillStyle = lime
+  context.font = '700 21px "DM Sans", sans-serif'
+  context.fillText('MY MOVIE SCORE', 76, 175)
+  context.font = '700 190px "DM Sans", sans-serif'
+  context.fillText(String(report.score), 66, 360)
+  context.fillStyle = ink
+  context.font = '400 30px "Jua", "Malgun Gothic", sans-serif'
+  context.fillText(`점  ·  ${report.grade}  ·  ${report.character.name}`, 390, 338)
   context.fillStyle = coral
-  context.fillRect(0, 0, 520, 82)
+  context.fillRect(76, 410, 928, 8)
+
   context.fillStyle = ink
-  context.font = '400 34px "Jua", "Malgun Gothic", sans-serif'
-  context.fillText('A · 장면 뒤를 읽는 관객', 28, 54)
-  context.restore()
+  context.font = '400 43px "Jua", "Malgun Gothic", sans-serif'
+  drawMovieWrappedText(context, report.one_liner, 76, 475, 928, 55, 2)
+  context.fillStyle = 'rgba(255,255,255,.72)'
+  context.font = '400 25px "Jua", "Malgun Gothic", sans-serif'
+  drawMovieWrappedText(context, report.character.tagline, 76, 590, 928, 36, 2)
+  context.fillStyle = lime
+  context.font = '400 24px "Jua", "Malgun Gothic", sans-serif'
+  context.fillText(report.character.keywords.map((keyword) => `#${keyword}`).join('   '), 76, 685)
+
+  context.fillStyle = 'rgba(18,18,24,.38)'
+  context.fillRect(76, 730, 928, 300)
+  context.fillStyle = lime
+  context.font = '700 19px "DM Sans", sans-serif'
+  context.fillText('WHAT AI FOUND', 104, 775)
+  context.fillStyle = ink
+  context.font = '400 27px "Jua", "Malgun Gothic", sans-serif'
+  drawMovieWrappedText(context, report.highlight, 104, 825, 850, 38, 3)
+  context.fillStyle = 'rgba(255,255,255,.72)'
+  context.font = '400 22px "Jua", "Malgun Gothic", sans-serif'
+  report.evidence.slice(0, 2).forEach((item, index) => drawMovieWrappedText(context, `0${index + 1}  ${item.observation}`, 104, 940 + index * 46, 850, 31, 1))
 
   context.fillStyle = lime
-  context.font = '700 22px "DM Sans", sans-serif'
-  context.fillText('MY TASTE CHARACTER', 76, 970)
-  context.fillStyle = ink
-  context.font = '400 102px "Jua", "Malgun Gothic", sans-serif'
-  context.fillText('엔딩 크레딧', 76, 1090)
-  context.fillText('잔류자', 76, 1195)
-  context.font = '400 38px "Jua", "Malgun Gothic", sans-serif'
-  context.fillStyle = 'rgba(255,255,255,.78)'
-  context.fillText('좋은 영화는 끝나는 것이 아니라,', 76, 1320)
-  context.fillText('내 안에서 한 장면 더 찍힌다.', 76, 1375)
-
-  const tags = ['#여운수집', `#${genre.split('·')[0]}`, '#인물의선택']
-  context.font = '400 29px "Jua", "Malgun Gothic", sans-serif'
-  let tagX = 76
-  for (const tag of tags) {
-    const width = context.measureText(tag).width + 52
-    context.strokeStyle = 'rgba(255,255,255,.55)'
-    context.strokeRect(tagX, 1510, width, 64)
+  context.font = '700 19px "DM Sans", sans-serif'
+  context.fillText('CINEMA DNA · 5 AXES', 76, 1095)
+  report.axes.forEach((axis, index) => {
+    const y = 1140 + index * 66
     context.fillStyle = ink
-    context.fillText(tag, tagX + 26, 1553)
-    tagX += width + 15
+    context.font = '400 20px "Jua", "Malgun Gothic", sans-serif'
+    context.fillText(axis.left, 76, y)
+    context.textAlign = 'right'
+    context.fillText(axis.right, 1004, y)
+    context.textAlign = 'left'
+    context.fillStyle = 'rgba(255,255,255,.22)'
+    context.fillRect(310, y - 12, 460, 8)
+    context.fillStyle = lime
+    context.fillRect(310, y - 12, 460 * axis.score / 100, 8)
+  })
+
+  context.fillStyle = lime
+  context.font = '700 19px "DM Sans", sans-serif'
+  context.fillText('AI RECOMMENDS', 76, 1500)
+  context.fillStyle = ink
+  context.font = '400 24px "Jua", "Malgun Gothic", sans-serif'
+  if (recommendations.length) {
+    recommendations.slice(0, 3).forEach((item, index) => context.fillText(`${index + 1}. ${item.display_title}`.slice(0, 34), 76, 1545 + index * 40))
+  } else {
+    context.fillStyle = 'rgba(255,255,255,.66)'
+    context.fillText('추천 작품을 확인하고 있어요.', 76, 1545)
   }
 
   context.strokeStyle = 'rgba(255,255,255,.35)'
-  context.beginPath()
-  context.moveTo(76, 1740)
-  context.lineTo(1004, 1740)
-  context.stroke()
+  context.beginPath(); context.moveTo(76, 1705); context.lineTo(1004, 1705); context.stroke()
   context.fillStyle = ink
-  context.font = '500 26px "DM Sans", "Malgun Gothic", sans-serif'
-  context.fillText('평론가 68 : 32 대중', 76, 1810)
+  context.font = '400 22px "Jua", "Malgun Gothic", sans-serif'
+  context.fillText(`대표 선택 · ${report.representative_title}`.slice(0, 40), 76, 1760)
   context.textAlign = 'right'
   context.fillStyle = lime
-  context.fillText('나도 테스트하기 ↗', 1004, 1810)
+  context.fillText(report.generated_by === 'fallback' ? '답변 기반 안전 카드' : 'CLAUDE AI 분석', 1004, 1760)
+  context.textAlign = 'left'
+  context.fillStyle = 'rgba(255,255,255,.55)'
+  context.font = '400 17px "DM Sans", sans-serif'
+  context.fillText('Character by OpenMoji · CC BY-SA 4.0', 76, 1870)
 
   return await new Promise<boolean>((resolve) => {
     canvas.toBlob((blob) => {
@@ -719,5 +794,42 @@ async function downloadShareCard(genre: string) {
       resolve(true)
     }, 'image/png')
   })
+}
+
+function movieCardPalette(paletteId: string) {
+  const palettes: Record<string, { background: string, accent: string, sticker: string }> = {
+    electric_blue: { background: '#5a73ff', accent: '#d9ff43', sticker: '#ff6b4a' },
+    coral_night: { background: '#2b1723', accent: '#ffb36b', sticker: '#ff5f57' },
+    lime_cinema: { background: '#253329', accent: '#d9ff43', sticker: '#ff765e' },
+    violet_dusk: { background: '#6658c9', accent: '#ffe36b', sticker: '#ff7a99' },
+  }
+  return palettes[paletteId] ?? palettes.electric_blue
+}
+
+function loadCardImage(src: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => resolve(null)
+    image.src = src
+  })
+}
+
+function drawMovieWrappedText(context: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
+  const characters = [...text]
+  let line = ''
+  let lineIndex = 0
+  for (const character of characters) {
+    const candidate = line + character
+    if (context.measureText(candidate).width > maxWidth && line) {
+      context.fillText(line, x, y + lineIndex * lineHeight)
+      line = character
+      lineIndex += 1
+      if (lineIndex >= maxLines) return
+    } else {
+      line = candidate
+    }
+  }
+  if (line && lineIndex < maxLines) context.fillText(line, x, y + lineIndex * lineHeight)
 }
 

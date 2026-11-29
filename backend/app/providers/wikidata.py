@@ -28,6 +28,7 @@ _WIKIDATA_ID = re.compile(r"^Q\d+$")
 
 class WikidataMovieProvider:
     search_url = "https://www.wikidata.org/w/api.php"
+    korean_wikipedia_url = "https://ko.wikipedia.org/w/api.php"
     sparql_url = "https://query.wikidata.org/sparql"
     commons_url = "https://commons.wikimedia.org/w/api.php"
 
@@ -44,7 +45,15 @@ class WikidataMovieProvider:
         searches = await asyncio.gather(
             *(self._search_entities(query, language) for language in languages)
         )
-        candidate_ids = list(dict.fromkeys(item_id for result in searches for item_id in result))[:40]
+        wikipedia_candidates = (
+            await self._search_korean_wikipedia(query) if self._contains_hangul(query) else {}
+        )
+        candidate_ids = list(
+            dict.fromkeys(
+                [item_id for result in searches for item_id in result]
+                + list(wikipedia_candidates)
+            )
+        )[:60]
         details = await self._fetch_film_details(candidate_ids) if candidate_ids else {}
         credits = await self._fetch_image_credits(details) if details else {}
 
@@ -63,14 +72,17 @@ class WikidataMovieProvider:
                 continue
             image_credit = credits.get(item_id)
             image_url = detail.get("image_url") if image_credit else None
-            original_title = self._first_distinct(detail["original_titles"], detail["title"])
+            display_title = wikipedia_candidates.get(item_id, detail["title"])
+            original_title = self._first_distinct(
+                [*detail["original_titles"], detail["title"]], display_title
+            )
             directors = ", ".join(detail["directors"][:2])
             items.append(
                 CatalogItem(
                     provider="wikidata",
                     provider_id=item_id,
                     item_type="movie",
-                    title=detail["title"],
+                    title=display_title,
                     subtitle=original_title,
                     detail=directors or detail.get("description"),
                     release_year=min(detail["years"]) if detail["years"] else None,
@@ -118,6 +130,35 @@ class WikidataMovieProvider:
             for raw in raw_results
             if isinstance(raw, dict) and _WIKIDATA_ID.fullmatch(str(raw.get("id", "")))
         ]
+
+    async def _search_korean_wikipedia(self, query: str) -> dict[str, str]:
+        """Recover localized film titles that Wikidata entity search does not index well."""
+        payload = await self._request_json(
+            self.korean_wikipedia_url,
+            params={
+                "action": "query",
+                "generator": "search",
+                "gsrsearch": query,
+                "gsrnamespace": 0,
+                "gsrlimit": 12,
+                "prop": "pageprops",
+                "ppprop": "wikibase_item",
+                "format": "json",
+                "formatversion": 2,
+            },
+        )
+        pages = payload.get("query", {}).get("pages", [])
+        if not isinstance(pages, list):
+            return {}
+        return {
+            str(page.get("pageprops", {}).get("wikibase_item")): re.sub(
+                r"\s*\(영화\)$", "", str(page.get("title", ""))
+            )
+            for page in pages
+            if isinstance(page, dict)
+            and isinstance(page.get("pageprops"), dict)
+            and _WIKIDATA_ID.fullmatch(str(page["pageprops"].get("wikibase_item", "")))
+        }
 
     async def _fetch_film_details(self, item_ids: list[str]) -> dict[str, dict[str, Any]]:
         values = " ".join(f"wd:{item_id}" for item_id in item_ids)
@@ -275,7 +316,12 @@ SELECT ?item ?itemLabel ?itemDescription ?date ?image ?originalTitle ?directorLa
                 return data
             except CatalogProviderRateLimitError:
                 raise
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError, ValueError) as error:
+            except (
+                httpx.TimeoutException,
+                httpx.NetworkError,
+                httpx.HTTPStatusError,
+                ValueError,
+            ) as error:
                 if attempt == attempts - 1:
                     raise CatalogProviderUnavailableError("Wikimedia request failed") from error
                 await asyncio.sleep(0.2 * (attempt + 1))

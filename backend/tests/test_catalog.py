@@ -1,8 +1,12 @@
+import asyncio
+
 from fastapi.testclient import TestClient
 
 from app.api.routes.catalog import get_itunes_provider, get_wikidata_provider
+from app.core.config import Settings
 from app.main import app
 from app.providers.errors import CatalogProviderUnavailableError
+from app.providers.itunes import ItunesMusicProvider
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import (
     CatalogAttribution,
@@ -146,3 +150,68 @@ def test_movie_ranking_prefers_widely_documented_exact_title() -> None:
     assert WikidataMovieProvider._rank_detail(
         "Interstellar", feature_film
     ) > WikidataMovieProvider._rank_detail("Interstellar", obscure_short)
+
+
+def test_track_filter_rejects_obvious_piano_and_mr_versions() -> None:
+    assert ItunesMusicProvider._is_obvious_non_original(
+        {
+            "trackName": "잠깐 시간 될까",
+            "artistName": "PRUJI M",
+            "collectionName": "K-POP PIANO 10",
+        }
+    )
+    assert ItunesMusicProvider._is_obvious_non_original(
+        {
+            "trackName": "잠깐 시간 될까 (97050)",
+            "artistName": "KY Noraebang",
+            "collectionName": "Pleasant Rock Music MR",
+        }
+    )
+    assert not ItunesMusicProvider._is_obvious_non_original(
+        {
+            "trackName": "Ordinary Confession",
+            "artistName": "LEE Mujin",
+            "collectionName": "Ordinary Confession - Single",
+        }
+    )
+
+
+def test_korean_artist_rank_prefers_korean_catalog_signals() -> None:
+    beo = CatalogItem(
+        provider="itunes",
+        provider_id="1512019109",
+        item_type="artist",
+        title="BE'O",
+        subtitle="K-Pop",
+    )
+    unrelated_bo = CatalogItem(
+        provider="itunes",
+        provider_id="1561609994",
+        item_type="artist",
+        title="Bo",
+        subtitle="Hip-Hop/Rap",
+    )
+    assert ItunesMusicProvider._korean_artist_rank(beo) < ItunesMusicProvider._korean_artist_rank(
+        unrelated_bo
+    )
+
+
+def test_korean_wikipedia_search_recovers_linked_movie_ids(monkeypatch) -> None:
+    provider = WikidataMovieProvider(Settings())
+
+    async def fake_request(*args, **kwargs):
+        return {
+            "query": {
+                "pages": [
+                    {"title": "비긴 어게인 (영화)", "pageprops": {"wikibase_item": "Q2935739"}},
+                    {"title": "Lost Stars", "pageprops": {"wikibase_item": "Q17399692"}},
+                    {"title": "항목 없음"},
+                ]
+            }
+        }
+
+    monkeypatch.setattr(provider, "_request_json", fake_request)
+    assert asyncio.run(provider._search_korean_wikipedia("비긴 어게인")) == {
+        "Q2935739": "비긴 어게인",
+        "Q17399692": "Lost Stars",
+    }

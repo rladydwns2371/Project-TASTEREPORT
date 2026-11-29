@@ -13,4 +13,3 @@ def health() -> dict[str, str]:
         "app": settings.app_name,
         "environment": settings.app_env,
     }
-

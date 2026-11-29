@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MUSIC_QUESTIONS } from './musicQuestionnaire'
-import type { MusicAnswer, MusicCatalogItem, MusicQuestion, MusicQuestionId } from './types'
+import { analyzeMusic, recommendMusic, type MusicReport as MusicReportData, type Recommendation } from './reportApi'
+import type { MusicAnswer, MusicCatalogItem, MusicQuestion } from './types'
 import { useMusicCatalogSearch } from './useCatalogSearch'
+import { MUSIC_STORAGE_KEY, readAppRoute, returnHome, routeHash } from './navigation'
 
 type MusicScreen = 'questionnaire' | 'review' | 'analyzing' | 'report'
-
-const MUSIC_STORAGE_KEY = 'taste-report:music-draft:v2'
 
 const SKIP_LABELS: Record<NonNullable<MusicAnswer['skipReason']>, string> = {
   forgot: '기억이 안 나요',
@@ -40,13 +40,44 @@ function musicAnswerLabel(question: MusicQuestion, answer?: MusicAnswer) {
 }
 
 export function MusicFlow({ onExit }: { onExit: () => void }) {
-  const [screen, setScreen] = useState<MusicScreen>('questionnaire')
-  const [step, setStep] = useState(0)
+  const initialRoute = useRef(readAppRoute())
+  const [screen, setScreen] = useState<MusicScreen>(() => {
+    if (initialRoute.current.theme !== 'music') return 'questionnaire'
+    if (initialRoute.current.view === 'report' || initialRoute.current.view === 'analyzing') return 'review'
+    return initialRoute.current.view
+  })
+  const [step, setStep] = useState(initialRoute.current.theme === 'music' ? initialRoute.current.step : 0)
   const [answers, setAnswers] = useState<MusicAnswer[]>(readMusicDraft)
+  const [report, setReport] = useState<MusicReportData | null>(null)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [recommendationLoading, setRecommendationLoading] = useState(false)
+  const [recommendationError, setRecommendationError] = useState<string | null>(null)
 
   useEffect(() => {
     window.sessionStorage.setItem(MUSIC_STORAGE_KEY, JSON.stringify(answers))
   }, [answers])
+
+  useEffect(() => {
+    const onHistory = () => {
+      const route = readAppRoute()
+      if (route.theme !== 'music') return
+      setStep(route.step)
+      setScreen(route.view === 'report' && !report ? 'review' : route.view)
+    }
+    window.addEventListener('popstate', onHistory)
+    return () => window.removeEventListener('popstate', onHistory)
+  }, [report])
+
+  const historyReady = useRef(false)
+  useEffect(() => {
+    const nextHash = routeHash('music', screen, step)
+    if (window.location.hash !== nextHash) {
+      const method = historyReady.current ? 'pushState' : 'replaceState'
+      window.history[method](null, '', nextHash)
+    }
+    historyReady.current = true
+  }, [screen, step])
 
   const saveAnswer = (answer: MusicAnswer) => {
     setAnswers((current) => [...current.filter((item) => item.questionId !== answer.questionId), answer])
@@ -55,9 +86,28 @@ export function MusicFlow({ onExit }: { onExit: () => void }) {
   const restart = () => {
     window.sessionStorage.removeItem(MUSIC_STORAGE_KEY)
     setAnswers([])
+    setRecommendations([])
     setStep(0)
     setScreen('questionnaire')
   }
+
+  const runAnalysis = useCallback(async () => {
+    setAnalysisError(null)
+    setRecommendations([])
+    setRecommendationError(null)
+    setRecommendationLoading(true)
+    void recommendMusic(answers).then((result) => {
+      setRecommendations(result.items)
+      setRecommendationError(result.complete ? null : result.message ?? null)
+    }).catch(() => setRecommendationError('추천을 잠시 준비하지 못했어요.')).finally(() => setRecommendationLoading(false))
+    try {
+      const nextReport = await analyzeMusic(answers)
+      setReport(nextReport)
+      setScreen('report')
+    } catch (error) {
+      setAnalysisError(error instanceof Error ? error.message : 'AI 분석 중 문제가 생겼습니다.')
+    }
+  }, [answers])
 
   if (screen === 'review') {
     return (
@@ -69,14 +119,19 @@ export function MusicFlow({ onExit }: { onExit: () => void }) {
       />
     )
   }
-  if (screen === 'analyzing') return <MusicAnalyzing onComplete={() => setScreen('report')} />
-  if (screen === 'report') {
-    return <MusicReport answers={answers} onEdit={() => setScreen('review')} onExit={onExit} onRestart={restart} />
+  if (screen === 'analyzing') return <MusicAnalyzing error={analysisError} onAnalyze={runAnalysis} onBack={() => setScreen('review')} />
+  if (screen === 'report' && report) {
+    return <MusicReport recommendationError={recommendationError} recommendationLoading={recommendationLoading} recommendations={recommendations} report={report} onEdit={() => setScreen('review')} onExit={onExit} onRestart={restart} onRetryRecommendations={() => {
+      setRecommendationLoading(true)
+      setRecommendationError(null)
+      void recommendMusic(answers).then((result) => { setRecommendations(result.items); setRecommendationError(result.complete ? null : result.message ?? null) }).catch(() => setRecommendationError('추천을 잠시 준비하지 못했어요.')).finally(() => setRecommendationLoading(false))
+    }} />
   }
 
   const question = MUSIC_QUESTIONS[step]
   return (
     <MusicQuestionScreen
+      key={question.id}
       answer={findMusicAnswer(question, answers)}
       answers={answers}
       onAnswer={saveAnswer}
@@ -91,7 +146,7 @@ export function MusicFlow({ onExit }: { onExit: () => void }) {
 function MusicTopBar({ dark = false }: { dark?: boolean }) {
   return (
     <header className={dark ? 'top-bar dark' : 'top-bar'}>
-      <span className="logo">TASTE <b>REPORT</b></span>
+      <button className="logo" onClick={returnHome} type="button" aria-label="홈으로 돌아가기">TASTE <b>REPORT</b></button>
       <span className="theme-label music-label"><i /> MUSIC TEST · PREVIEW</span>
     </header>
   )
@@ -354,6 +409,7 @@ function MusicCatalogSearch({ entity, selected, max, onChange, placeholder, prev
 }
 
 function AlbumTile({ item }: { item: MusicCatalogItem }) {
+  if (item.imageUrl) return <span className="album-tile has-image"><img alt="" src={item.imageUrl} /></span>
   return <span className="album-tile" style={{ background: item.accent }}><b>{item.title.slice(0, 1)}</b><i>{item.itemType === 'artist' ? 'ARTIST' : 'TRACK'}</i></span>
 }
 
@@ -389,107 +445,117 @@ function MusicReview({ answers, onEdit, onAnalyze, onBackToThemes }: {
   )
 }
 
-function MusicAnalyzing({ onComplete }: { onComplete: () => void }) {
+function MusicAnalyzing({ error, onAnalyze, onBack }: { error: string | null, onAnalyze: () => Promise<void>, onBack: () => void }) {
   const stages = ['선곡마다 맡은 역할을 구분하고 있어요', '반복되는 음악적 결을 찾고 있어요', '최근 취향과 본진을 비교하고 있어요', '음악 DNA 리포트를 완성하고 있어요']
   const [active, setActive] = useState(0)
+  const [elapsed, setElapsed] = useState(0)
+  const started = useRef(false)
 
   useEffect(() => {
-    const interval = window.setInterval(() => setActive((value) => Math.min(value + 1, stages.length - 1)), 700)
-    const timer = window.setTimeout(onComplete, 3200)
-    return () => { window.clearInterval(interval); window.clearTimeout(timer) }
-  }, [onComplete, stages.length])
+    const startedAt = Date.now()
+    const interval = window.setInterval(() => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000)
+      setElapsed(seconds)
+      setActive(seconds < 3 ? 0 : seconds < 7 ? 1 : seconds < 10 ? 2 : 3)
+    }, 1000)
+    if (!started.current) {
+      started.current = true
+      void onAnalyze()
+    }
+    return () => { window.clearInterval(interval) }
+  }, [onAnalyze, stages.length])
 
   return (
     <main className="analyzing-page music-analyzing-page">
       <MusicTopBar />
       <section className="analysis-layout">
         <div className="analysis-visual music-analysis-visual" aria-hidden="true"><span className="orbit one" /><span className="orbit two" /><span className="orbit three" /><span className="analysis-core">♪</span><em className="floating-word word-one">RHYTHM</em><em className="floating-word word-two">MOOD</em><em className="floating-word word-three">VOICE</em></div>
-        <div className="analysis-copy"><p className="kicker">AI MUSIC LAB · SAMPLE MODE</p><h1>플레이리스트의<br />공통점을 찾고 있어요.</h1><ul>{stages.map((stage, index) => <li className={index <= active ? 'active' : ''} key={stage}><span>{index < active ? '✓' : index === active ? '●' : '○'}</span>{stage}</li>)}</ul><p className="disclaimer">이번 결과는 재미를 위한 취향 콘텐츠예요.<br />성격이나 음악 수준을 진단하지 않아요.</p></div>
+        <div className="analysis-copy"><p className="kicker">AI MUSIC LAB · CLAUDE</p><h1>플레이리스트의<br />공통점을 찾고 있어요.</h1><ul>{stages.map((stage, index) => <li className={index <= active ? 'active' : ''} key={stage}><span>{index < active ? '✓' : index === active ? '●' : '○'}</span>{stage}</li>)}</ul><p className="analysis-elapsed">분석 시작 후 {elapsed}초 · 보통 5~12초 안에 카드가 먼저 완성돼요.</p><p className="disclaimer">이번 결과는 재미를 위한 취향 콘텐츠예요.<br />성격이나 음악 수준을 진단하지 않아요.</p>{error && <div className="analysis-error"><strong>{error}</strong><div><button onClick={() => void onAnalyze()} type="button">다시 분석하기</button><button onClick={onBack} type="button">답변 확인</button></div></div>}</div>
       </section>
     </main>
   )
 }
 
-function firstMusicTitle(answers: MusicAnswer[], id: MusicQuestionId, fallback: string) {
-  return answers.find((answer) => answer.questionId === id)?.contents?.[0]?.title ?? fallback
-}
-
-function MusicReport({ answers, onEdit, onRestart, onExit }: { answers: MusicAnswer[], onEdit: () => void, onRestart: () => void, onExit: () => void }) {
-  const genres = answers.find((answer) => answer.questionId === 'music_primary_genre')?.options ?? ['R&B·소울']
-  const repeatSong = firstMusicTitle(answers, 'music_recent_repeat', '오래 반복한 한 곡')
-  const favoriteArtist = firstMusicTitle(answers, 'music_favorite_artist', '좋아하는 아티스트')
-
+function MusicReport({ report, recommendations, recommendationLoading, recommendationError, onRetryRecommendations, onEdit, onRestart, onExit }: { report: MusicReportData, recommendations: Recommendation[], recommendationLoading: boolean, recommendationError: string | null, onRetryRecommendations: () => void, onEdit: () => void, onRestart: () => void, onExit: () => void }) {
   return (
     <main className="report-page music-report-page">
       <MusicTopBar dark />
       <section className="music-report-hero">
-        <div><p className="kicker">YOUR MUSIC DNA</p><h1>감정의 온도를<br />선곡으로 맞추는 디렉터</h1><p>장르는 바뀌어도 선명한 음색과 천천히 쌓이는 분위기에서 오래 머무는 편이에요.</p><div className="music-keywords"><span>#음색수집</span><span>#감정편집</span><span>#상황별선곡</span></div></div>
-        <div className="rarity-card"><small>AI ESTIMATED RARITY</small><strong>8<em>%</em></strong><b>취향 희소성 상위</b><p>유명한 곡도 듣지만, 결국 남들이 지나치는 결을 정확히 찾아내요.</p><span>AI가 이번 선택을 바탕으로 추정한 재미용 지표예요.</span></div>
+        <div><img className="report-character-image" alt="음악 취향 캐릭터" src={`/characters/${report.character.visual_id}.svg`} /><p className="kicker">YOUR MUSIC DNA</p><h1>{report.character.name}</h1><p>{report.character.tagline}</p><div className="music-keywords">{report.character.keywords.map((keyword) => <span key={keyword}>#{keyword}</span>)}</div><small className={report.generated_by === 'fallback' ? 'analysis-source-notice fallback' : 'analysis-source-notice'}>{report.generated_by === 'fallback' ? '현재 AI 연결을 사용하지 못해 답변 기반 안전 카드가 표시됐어요. 서로 다른 답변도 결과가 비슷할 수 있어요.' : 'Claude가 이번 답변을 읽고 만든 카드예요.'}</small></div>
+        <div className="rarity-card profile-card"><small>PLAYLIST PROFILE</small><strong>{report.taste_age}<em>세</em></strong><b>{report.taste_age_label}</b><div className="energy-profile"><span>테토력 {report.teto_percent}</span><i><em style={{ width: `${report.teto_percent}%` }} /></i><span>에겐력 {report.egen_percent}</span></div><p>{report.energy_reason}</p><span>실제 나이·성별·성격 판정이 아닌 선곡 에너지 기반 재미용 지표예요.</span></div>
       </section>
 
-      <MusicShareCard genres={genres} />
+      <MusicShareCard recommendations={recommendations} report={report} />
 
       <section className="report-section light-section music-dna-report">
         <div className="section-heading"><span className="section-index">01</span><div><p className="kicker">MUSIC DNA COORDINATES</p><h2>플레이리스트를 움직이는<br />다섯 개의 축</h2></div></div>
         <div className="music-axis-grid">
-          {[['익숙함', '탐험성', 68], ['몰입형', '배경형', 34], ['감정 중심', '사운드 중심', 57], ['일관형', '전환형', 74], ['개인 감상형', '함께 듣기형', 43]].map(([left, right, score]) => (
-            <div key={left as string}><p><span>{left}</span><b>{right}</b></p><i><em style={{ left: `${score}%` }} /></i></div>
+          {report.axes.map(({ left, right, score }) => (
+            <div key={left}><p><span>{left}</span><b>{right}</b></p><i><em style={{ left: `${score}%` }} /></i></div>
           ))}
         </div>
-        <blockquote>“혼자 들을 때는 깊이를,<br />함께 들을 때는 흐름을 먼저 골라요.”</blockquote>
+        <blockquote>“{report.one_liner}”</blockquote>
       </section>
 
-      <section className="report-section music-discovery-section">
+      <section className="report-section music-discovery-section compact-insight">
         <span className="section-index">02</span>
-        <div><p className="kicker">WHAT AI FOUND</p><h2>말한 취향과<br />선곡이 보여준 취향</h2></div>
-        <div className="music-compare-cards"><article><small>내가 말한 기준</small><strong>{genres.join(' · ')}</strong><p>장르와 분위기를 기준으로 취향을 설명했어요.</p></article><article><small>AI가 찾은 중심</small><strong>목소리의 질감과 감정의 고조</strong><p>{repeatSong}을 포함한 반복곡에서 장르보다 일관되게 나타난 패턴이에요.</p></article></div>
-      </section>
-
-      <section className="report-section light-section music-timeline-section">
-        <span className="section-index">03</span><div><p className="kicker">RECENT VS CORE</p><h2>최근 취향은 움직여도<br />본진의 감정선은 남아요.</h2><p>요즘은 리듬이 또렷한 곡으로 이동했지만, 오래 아끼는 곡에서는 감정이 서서히 쌓이는 흐름으로 돌아와요. 마지막 재생곡은 우연일 수 있어 약한 단서로만 반영했어요.</p></div><div className="music-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
-      </section>
-
-      <section className="report-section music-instinct-section">
-        <div className="section-heading"><span className="section-index">04</span><div><p className="kicker">SELECTION INSTINCT</p><h2>선곡할 때 반복되는<br />세 가지 본능</h2></div></div>
-        <div className="instinct-grid"><article><b>01</b><h3>선명한 음색</h3><p>{favoriteArtist}처럼 첫 소절만으로도 표정이 생기는 목소리에 빠르게 반응해요.</p></article><article><b>02</b><h3>늦게 오는 고조</h3><p>바로 터지는 곡보다 감정을 쌓아 올린 뒤 후렴에서 열리는 곡을 오래 들어요.</p></article><article><b>03</b><h3>상황의 온도</h3><p>좋아하는 곡을 그대로 반복하기보다 함께 듣는 사람과 장면에 맞춰 선곡을 바꿔요.</p></article></div>
+        <div><p className="kicker">WHAT AI FOUND</p><h2>{report.highlight}</h2></div>
+        <div className="music-compare-cards">{report.evidence.map((item, index) => <article key={item.question_id}><small>답변 근거 0{index + 1}</small><strong>{index === 0 ? report.representative_title : report.character.keywords[index]}</strong><p>{item.observation}</p></article>)}</div>
       </section>
 
       <section className="report-section light-section music-predictions">
-        <div className="section-heading"><span className="section-index">05</span><div><p className="kicker">AI GUESSED IT</p><h2>이미 좋아하고 있을 것 같은<br />노래 세 곡</h2><p>입력하지 않은 곡 중 반복된 취향 패턴과 가까운 곡을 골랐어요.</p></div></div>
-        <div className="music-pick-grid">{[['백예린', 'Square (2017)', '#a96c77'], ['Radiohead', 'No Surprises', '#718792'], ['wave to earth', 'seasons', '#638b75']].map(([artist, title, color], index) => <article key={title}><span style={{ background: color }}><b>{title.slice(0, 1)}</b></span><small>0{index + 1} · AI PICK</small><h3>{title}</h3><p>{artist}</p></article>)}</div>
+        <div className="section-heading"><span className="section-index">03</span><div><p className="kicker">AI GUESSED IT</p><h2>취향 카드 다음에 도착한<br />노래 추천</h2><p>카드를 기다리게 하지 않고, 실제 곡인지 따로 확인했어요.</p></div></div>
+        {recommendationLoading && <div className="recommend-loading">추천 후보의 곡명과 아티스트를 확인하고 있어요…</div>}
+        {recommendations.length > 0 && <div className="music-pick-grid">{recommendations.map((item, index) => <article key={`${item.title}-${index}`}>{item.image_url && item.external_url ? <a className="music-cover" href={item.external_url} rel="noreferrer" target="_blank"><img alt={`${item.title} 앨범 아트`} src={item.image_url} /></a> : <span><b>{item.display_title.slice(0, 1)}</b></span>}<small>0{index + 1} · {item.origin === 'korea' ? '국내' : '해외'} · {item.genre}</small><h3>{item.origin === 'korea' ? item.display_title : item.title}</h3>{item.origin === 'korea' && item.display_title !== item.title && <p className="original-title">원제 · {item.title}</p>}<p>{item.creator}</p><p>{item.reason}</p>{item.external_url && <a className="apple-link" href={item.external_url} rel="noreferrer" target="_blank">Apple에서 보기 ↗</a>}{item.image_credit_label && <small className="album-credit">{item.image_credit_label}</small>}</article>)}</div>}
+        {recommendationError && !recommendationLoading && <div className="recommend-retry"><span>{recommendationError}</span><button onClick={onRetryRecommendations} type="button">추천 다시 받기</button></div>}
       </section>
 
-      <section className="music-ideal-section"><p className="kicker">YOUR PLAYLIST'S IDEAL TYPE</p><h2>다정하지만<br />자기 세계가 선명한 사람</h2><p>필요한 순간에는 정확히 마음을 표현하고, 함께 있을 때는 편안하지만 각자의 취향도 존중하는 사람에게 끌릴 가능성이 보여요.</p><small>음악 취향을 바탕으로 추론한 재미용 결과이며 실제 연애 취향과 다를 수 있어요.</small></section>
-      <section className="verdict-section music-verdict"><p className="kicker">FINAL VERDICT</p><h2>당신은 음악으로 감정을 설명하기보다,<br />감정의 온도를 조절해요.</h2><p>장르는 자주 바뀌지만 선명한 음색과 서서히 고조되는 전개는 여러 선택에서 반복돼요.</p></section>
-      <footer className="report-footer"><div><strong>지금은 샘플 음악 리포트예요.</strong><small>실제 AI 연결 후 답변 근거와 검증된 곡 정보로 교체됩니다.</small></div><div><button onClick={onExit} type="button">테마 선택</button><button onClick={onEdit} type="button">답변 수정</button><button className="accent-button" onClick={onRestart} type="button">다시 답하기 ↗</button></div></footer>
+      <footer className="report-footer"><div><strong>이번 답변만으로 만든 재미용 취향 콘텐츠예요.</strong><small>음악 취향 나이와 테토·에겐력은 실제 나이·성별·성격 판정이 아니에요.</small><a className="openmoji-credit" href="https://openmoji.org/" rel="noreferrer" target="_blank">Character by OpenMoji · CC BY-SA 4.0</a></div><div><button onClick={onExit} type="button">테마 선택</button><button onClick={onEdit} type="button">답변 수정</button><button className="accent-button" onClick={onRestart} type="button">다시 답하기 ↗</button></div></footer>
     </main>
   )
 }
 
-function MusicShareCard({ genres }: { genres: string[] }) {
+function MusicShareCard({ report, recommendations }: { report: MusicReportData, recommendations: Recommendation[] }) {
   const [saved, setSaved] = useState(false)
   const save = async () => {
-    const didSave = await downloadMusicShareCard(genres[0] ?? 'MUSIC')
+    const didSave = await downloadMusicShareCard(report, recommendations)
     if (didSave) { setSaved(true); window.setTimeout(() => setSaved(false), 1800) }
   }
   return (
     <section className="share-card-section music-share-section">
-      <div className="share-card-copy"><p className="kicker">SHARE YOUR MUSIC DNA</p><h2>플레이리스트의 정체성을<br />한 장에 담았어요.</h2><p>음악 DNA 캐릭터와 희소성, 가장 강한 취향 축을 인스타 스토리 비율로 정리했어요.</p><span>수치는 실제 사용자 통계가 아닌 AI 추정 재미용 지표예요.</span></div>
-      <div className="story-card-column"><div className="story-card music-story-card"><header><span>TASTE REPORT</span><small>MUSIC · 2026</small></header><div className="music-card-rarity"><small>취향 희소성 상위</small><strong>8%</strong></div><div className="story-character"><small>MY MUSIC DNA</small><h3>감정의 온도를<br />맞추는 디렉터</h3><p>장르는 바뀌어도<br />마음을 움직이는 결은 선명하다.</p></div><div className="story-meta"><span>#음색수집</span><span>#{genres[0] ?? 'MUSIC'}</span><span>#감정편집</span></div><footer><span>몰입형 · 전환형</span><b>나도 테스트하기 ↗</b></footer></div><button className="save-card-button music-save-button" onClick={() => void save()} type="button">{saved ? '저장 완료 ✓' : '카드 이미지로 저장 ↓'}</button></div>
+      <div className="share-card-copy"><p className="kicker">SHARE YOUR MUSIC DNA</p><h2>보는 순간<br />내 결과도 궁금하게.</h2><p>취향 나이와 캐릭터만 보여주는 대신, AI가 발견한 핵심 취향·선곡 에너지·추천곡까지 한 장의 작은 결과 리포트로 구성했어요.</p><span>수치는 실제 사용자 통계가 아닌 AI 추정 재미용 지표예요.</span></div>
+      <div className="story-card-column">
+        <div className={`story-card music-story-card music-story-v2 palette-${report.palette_id}`}>
+          <header><span>TASTE REPORT</span><small>AI MUSIC TASTE TEST</small></header>
+          <section className="story-hook"><span>내 플레이리스트를 AI가 읽는다면?</span><h3>내 음악 취향은<br />몇 살일까?</h3></section>
+          <section className="story-profile-stage">
+            <div className="music-card-rarity"><small>MY MUSIC AGE</small><strong>{report.taste_age}<em>세</em></strong><b>{report.taste_age_label}</b></div>
+            <img className="story-character-image" alt="음악 취향 캐릭터" src={`/characters/${report.character.visual_id}.svg`} />
+          </section>
+          <section className="story-character"><small>AI가 발견한 나의 MUSIC DNA</small><h3>{report.character.name}</h3><p>{report.one_liner}</p></section>
+          <div className="story-meta">{report.character.keywords.map((keyword) => <span key={keyword}>#{keyword}</span>)}</div>
+          <div className="energy-profile"><span>테토력 {report.teto_percent}</span><i><em style={{ width: `${report.teto_percent}%` }} /></i><span>에겐력 {report.egen_percent}</span></div>
+          <section className="story-ai-finding"><small>AI TASTE FINDING</small><p>{report.highlight}</p></section>
+          <section className="story-picks"><small>취향 저격 추천</small>{recommendations.length > 0 ? <ol>{recommendations.slice(0, 3).map((item) => <li key={item.title}><b>{item.origin === 'korea' ? item.display_title : item.title}</b><span>{item.creator}</span></li>)}</ol> : <p>당신의 취향과 닮은 3곡을 찾는 중…</p>}</section>
+          <footer><span>결과는 재미용 AI 분석이에요</span><b>내 음악 취향도 분석하기 ↗</b></footer>
+        </div>
+        <button className="save-card-button music-save-button" onClick={() => void save()} type="button">{saved ? '저장 완료 ✓' : '카드 이미지로 저장 ↓'}</button>
+      </div>
     </section>
   )
 }
 
-async function downloadMusicShareCard(genre: string) {
+async function downloadMusicShareCard(report: MusicReportData, recommendations: Recommendation[]) {
   await document.fonts.ready
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1920
   const context = canvas.getContext('2d')
   if (!context) return false
-  const violet = '#7568df'
+  const palette = musicCardPalette(report.palette_id)
+  const violet = palette.background
   const ink = '#17151e'
-  const lime = '#d9ff43'
+  const lime = palette.accent
   context.fillStyle = violet
   context.fillRect(0, 0, 1080, 1920)
   context.strokeStyle = 'rgba(255,255,255,.2)'
@@ -500,17 +566,38 @@ async function downloadMusicShareCard(genre: string) {
   context.fillStyle = '#fff'
   context.font = '700 32px "DM Sans", sans-serif'
   context.fillText('TASTE REPORT', 76, 95)
-  context.textAlign = 'right'; context.font = '500 24px "DM Sans", sans-serif'; context.fillText('MUSIC · 2026', 1004, 95); context.textAlign = 'left'
-  context.font = '400 34px "Jua", "Malgun Gothic", sans-serif'; context.fillText('취향 희소성 상위', 76, 310)
-  context.fillStyle = lime; context.font = '700 330px "DM Sans", sans-serif'; context.fillText('8%', 55, 650)
-  context.fillStyle = ink; context.fillRect(76, 735, 670, 86)
-  context.fillStyle = '#fff'; context.font = '400 34px "Jua", "Malgun Gothic", sans-serif'; context.fillText('AI가 발견한 나의 음악 DNA', 105, 790)
-  context.fillStyle = lime; context.font = '700 22px "DM Sans", sans-serif'; context.fillText('MY MUSIC DNA', 76, 1010)
-  context.fillStyle = '#fff'; context.font = '400 94px "Jua", "Malgun Gothic", sans-serif'; context.fillText('감정의 온도를', 76, 1130); context.fillText('맞추는 디렉터', 76, 1235)
-  context.font = '400 38px "Jua", "Malgun Gothic", sans-serif'; context.fillStyle = 'rgba(255,255,255,.8)'; context.fillText('장르는 바뀌어도 마음을 움직이는 결은 선명하다.', 76, 1370)
-  context.fillStyle = '#fff'; context.font = '400 28px "Jua", "Malgun Gothic", sans-serif'; context.fillText(`#음색수집   #${genre}   #감정편집`, 76, 1540)
-  context.strokeStyle = 'rgba(255,255,255,.4)'; context.beginPath(); context.moveTo(76, 1740); context.lineTo(1004, 1740); context.stroke()
-  context.font = '500 26px "DM Sans", "Malgun Gothic", sans-serif'; context.fillText('몰입형 · 전환형', 76, 1810); context.textAlign = 'right'; context.fillStyle = lime; context.fillText('나도 테스트하기 ↗', 1004, 1810)
+  context.textAlign = 'right'; context.font = '500 22px "DM Sans", sans-serif'; context.fillText('AI MUSIC TASTE TEST', 1004, 95); context.textAlign = 'left'
+  context.fillStyle = lime; context.font = '700 22px "DM Sans", sans-serif'; context.fillText('내 플레이리스트를 AI가 읽는다면?', 76, 180)
+  context.fillStyle = '#fff'; context.font = '400 58px "Jua", "Malgun Gothic", sans-serif'; context.fillText('내 음악 취향은 몇 살일까?', 76, 252)
+  const characterImage = await loadMusicCardImage(`/characters/${report.character.visual_id}.svg`)
+  if (characterImage) context.drawImage(characterImage, 700, 305, 300, 300)
+  context.fillStyle = 'rgba(255,255,255,.68)'; context.font = '700 22px "DM Sans", sans-serif'; context.fillText('MY MUSIC AGE', 76, 355)
+  context.fillStyle = lime; context.font = '700 280px "DM Sans", sans-serif'; context.fillText(`${report.taste_age}`, 55, 625)
+  context.font = '400 42px "Jua", "Malgun Gothic", sans-serif'; context.fillText('세', 410, 600)
+  context.fillStyle = '#fff'; context.font = '400 31px "Jua", "Malgun Gothic", sans-serif'; context.fillText(report.taste_age_label, 76, 685)
+  context.fillStyle = ink; context.fillRect(76, 745, 575, 70)
+  context.fillStyle = '#fff'; context.font = '400 27px "Jua", "Malgun Gothic", sans-serif'; context.fillText('AI가 발견한 나의 MUSIC DNA', 102, 790)
+  context.fillStyle = lime; context.font = '700 22px "DM Sans", sans-serif'; context.fillText('TASTE CHARACTER', 76, 900)
+  context.fillStyle = '#fff'; context.font = '400 84px "Jua", "Malgun Gothic", sans-serif'; context.fillText(report.character.name.slice(0, 11), 76, 995)
+  context.font = '400 34px "Jua", "Malgun Gothic", sans-serif'; context.fillStyle = 'rgba(255,255,255,.82)'
+  drawWrappedText(context, report.one_liner, 76, 1060, 900, 48, 2)
+  context.fillStyle = '#fff'; context.font = '400 26px "Jua", "Malgun Gothic", sans-serif'; context.fillText(report.character.keywords.map((keyword) => `#${keyword}`).join('   '), 76, 1175)
+  context.fillStyle = 'rgba(255,255,255,.18)'; context.fillRect(76, 1220, 928, 12)
+  context.fillStyle = lime; context.fillRect(76, 1220, 928 * report.teto_percent / 100, 12)
+  context.fillStyle = '#fff'; context.font = '700 24px "DM Sans", "Malgun Gothic", sans-serif'; context.fillText(`테토력 ${report.teto_percent}`, 76, 1278); context.textAlign = 'right'; context.fillText(`에겐력 ${report.egen_percent}`, 1004, 1278); context.textAlign = 'left'
+  context.fillStyle = 'rgba(23,21,30,.72)'; context.fillRect(76, 1330, 928, 175)
+  context.fillStyle = lime; context.font = '700 19px "DM Sans", sans-serif'; context.fillText('AI TASTE FINDING', 104, 1372)
+  context.fillStyle = '#fff'; context.font = '400 28px "Jua", "Malgun Gothic", sans-serif'; drawWrappedText(context, report.highlight, 104, 1420, 860, 39, 2)
+  context.fillStyle = lime; context.font = '700 20px "DM Sans", sans-serif'; context.fillText('취향 저격 추천 3', 76, 1570)
+  context.fillStyle = '#fff'; context.font = '400 26px "Jua", "Malgun Gothic", sans-serif'
+  recommendations.slice(0, 3).forEach((item, index) => {
+    const title = item.origin === 'korea' ? item.display_title : item.title
+    context.fillText(`${index + 1}. ${title}${item.creator ? ` · ${item.creator}` : ''}`.slice(0, 40), 76, 1620 + index * 42)
+  })
+  if (recommendations.length === 0) { context.fillStyle = 'rgba(255,255,255,.7)'; context.fillText('당신의 취향과 닮은 3곡을 찾는 중…', 76, 1620) }
+  context.strokeStyle = 'rgba(255,255,255,.4)'; context.beginPath(); context.moveTo(76, 1760); context.lineTo(1004, 1760); context.stroke()
+  context.fillStyle = 'rgba(255,255,255,.68)'; context.font = '500 22px "DM Sans", "Malgun Gothic", sans-serif'; context.fillText('결과는 재미용 AI 분석이에요', 76, 1820); context.textAlign = 'right'; context.fillStyle = lime; context.font = '700 25px "DM Sans", "Malgun Gothic", sans-serif'; context.fillText('내 음악 취향도 분석하기 ↗', 1004, 1820)
+  context.textAlign = 'left'; context.fillStyle = 'rgba(255,255,255,.55)'; context.font = '400 17px "DM Sans", sans-serif'; context.fillText('Character by OpenMoji · CC BY-SA 4.0', 76, 1870)
   return await new Promise<boolean>((resolve) => {
     canvas.toBlob((blob) => {
       if (!blob) { resolve(false); return }
@@ -522,4 +609,41 @@ async function downloadMusicShareCard(genre: string) {
       link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1_000); resolve(true)
     }, 'image/png')
   })
+}
+
+function musicCardPalette(paletteId: string) {
+  const palettes: Record<string, { background: string, accent: string }> = {
+    midnight_violet: { background: '#7568df', accent: '#d9ff43' },
+    neon_lime: { background: '#26342a', accent: '#caff4a' },
+    sunset_pop: { background: '#d95f73', accent: '#ffe36b' },
+    silver_wave: { background: '#4d6070', accent: '#bff4ff' },
+  }
+  return palettes[paletteId] ?? palettes.midnight_violet
+}
+
+function loadMusicCardImage(src: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => resolve(null)
+    image.src = src
+  })
+}
+
+function drawWrappedText(context: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
+  const characters = [...text]
+  let line = ''
+  let lineIndex = 0
+  for (const character of characters) {
+    const testLine = line + character
+    if (context.measureText(testLine).width > maxWidth && line) {
+      context.fillText(line, x, y + lineIndex * lineHeight)
+      line = character
+      lineIndex += 1
+      if (lineIndex >= maxLines) return
+    } else {
+      line = testLine
+    }
+  }
+  if (lineIndex < maxLines && line) context.fillText(line, x, y + lineIndex * lineHeight)
 }
