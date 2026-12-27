@@ -195,9 +195,10 @@ class ArtistSuggestion(BaseModel):
 
 
 class ArtistDraft(BaseModel):
-    # Claude goes through the picks one by one, and the server draws the conclusion. Asked for the
-    # conclusion alone, Haiku took a list of Korean artists with English names for a mixed one.
+    # Claude goes through the picks one by one before it says what they have in common. Asked for
+    # that alone, Haiku took a list of Korean artists with English names for a mixed one.
     picked: list[ArtistSuggestion]
+    mix: Origin | Literal["both"]
     first: ArtistSuggestion
     second: ArtistSuggestion
     third: ArtistSuggestion

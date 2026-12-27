@@ -1,6 +1,7 @@
 import asyncio
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import httpx
@@ -67,6 +68,14 @@ _KARAOKE_TAG = re.compile(
 _KARAOKE_MAKER = re.compile(r"\bkaraoke\b|\bnoraebang\b|노래방", re.IGNORECASE)
 _ARTWORK_SIZE = re.compile(r"/\d+x\d+bb\.(jpg|png|webp)$")
 
+
+@dataclass(frozen=True, slots=True)
+class CatalogSong:
+    track: CatalogItem
+    # As Apple files it: `K-Pop`, `R&B/소울`.
+    genre: str | None
+
+
 _cache: TtlCache[tuple[str, MusicEntity, int], CatalogSearchResponse] = TtlCache(
     ttl_seconds=_CACHE_TTL_SECONDS, max_entries=500
 )
@@ -99,7 +108,7 @@ class ItunesMusicProvider:
         _cache.set(cache_key, result, ttl_seconds=PARTIAL_TTL_SECONDS if is_partial else None)
         return result
 
-    async def songs_by(self, artists: Sequence[str]) -> dict[str, list[CatalogItem]]:
+    async def songs_by(self, artists: Sequence[str]) -> dict[str, list[CatalogSong]]:
         """The best known songs of each artist. The names may be in any script."""
         _cooldown.raise_if_active()
         found = await asyncio.gather(*(self._find_artist_id(name) for name in artists))
@@ -129,7 +138,11 @@ class ItunesMusicProvider:
         }
         korean = await self._korean_details([raw for own in listed.values() for raw in own]) or {}
         return {
-            name: [track for raw in own if (track := self._to_track(raw, korean))]
+            name: [
+                CatalogSong(track, raw.get("primaryGenreName"))
+                for raw in own
+                if (track := self._to_track(raw, korean))
+            ]
             for name, own in listed.items()
         }
 

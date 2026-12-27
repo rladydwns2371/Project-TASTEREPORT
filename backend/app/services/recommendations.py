@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.core.text import clip
 from app.prompts.recommendations import ARTIST_PROMPT, FILM_PROMPT, SONG_PROMPT
 from app.providers.film_index import get_film_index
-from app.providers.itunes import ItunesMusicProvider
+from app.providers.itunes import CatalogSong, ItunesMusicProvider
 from app.providers.matching import TitleCandidate, normalize_title, same_title
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import CatalogItem
@@ -119,16 +119,16 @@ async def suggest_songs(
         (song, artist.origin)
         for artist in artists
         for song in songs.get(artist.name, [])
-        if not _names(artist.name, song.subtitle) & heard
-        and not _names(song.title, song.original_title) & seen
+        if not _names(artist.name, song.track.subtitle) & heard
+        and not _names(song.track.title, song.track.original_title) & seen
     ]
     note("catalog", started_at, f"{len(artists)} artists of the right origin, {len(listed)} songs")
     if not listed:
         return
 
     lines = "\n".join(
-        f"{number}. {song.title} — {song.subtitle}"
-        + (f" ({song.release_year})" if song.release_year else "")
+        f"{number}. {song.track.title} — {song.track.subtitle} "
+        f"({song.track.release_year or '연도 모름'}, {song.genre or '장르 모름'})"
         for number, (song, _) in enumerate(listed, 1)
     )
     choices = await ask(SONG_PROMPT, f"{payload}\n\n<songs>\n{lines}\n</songs>", SongDraft)
@@ -136,12 +136,12 @@ async def suggest_songs(
     for choice in choices.songs:
         if (found := _find_song(choice, listed)) is None:
             continue
-        song, origin = found
-        shown = [item for item in (*confirmed, *others) if item.creator == song.subtitle]
-        if any(item.display_title == song.title for item in shown):
+        track, origin = found
+        shown = [item for item in (*confirmed, *others) if item.creator == track.subtitle]
+        if any(item.display_title == track.title for item in shown):
             continue
         # A second song of the same artist only fills a gap.
-        (others if shown else confirmed).append(_to_recommendation(song, choice, origin))
+        (others if shown else confirmed).append(_to_recommendation(track, choice, origin))
     confirmed += others
 
 
@@ -189,14 +189,17 @@ def _ask_for_others(
 
 
 def _find_song(
-    choice: SongChoice, listed: Sequence[tuple[CatalogItem, Origin]]
+    choice: SongChoice, listed: Sequence[tuple[CatalogSong, Origin]]
 ) -> tuple[CatalogItem, Origin] | None:
     """The reason was written for the title, so the title decides when the number is another."""
-    if 1 <= choice.number <= len(listed):
-        entry = listed[choice.number - 1]
-        if same_title(entry[0].title, choice.title):
-            return entry
-    return next((entry for entry in listed if same_title(entry[0].title, choice.title)), None)
+    named = [
+        (number, song.track, origin)
+        for number, (song, origin) in enumerate(listed, 1)
+        if same_title(song.track.title, choice.title)
+    ]
+    # Two artists can have a song of the same name. Then the number tells them apart.
+    named.sort(key=lambda entry: entry[0] != choice.number)
+    return named[0][1:] if named else None
 
 
 def _to_recommendation(

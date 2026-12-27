@@ -18,7 +18,7 @@ from app.providers.ai_errors import AnalysisUnavailableError
 from app.providers.claude import ClaudeAnalysisProvider
 from app.providers.errors import CatalogProviderUnavailableError
 from app.providers.film_index import FilmIndex, IndexedFilm
-from app.providers.itunes import ItunesMusicProvider
+from app.providers.itunes import CatalogSong, ItunesMusicProvider
 from app.providers.matching import TitleCandidate
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import CatalogItem
@@ -78,10 +78,13 @@ def film_catalog(monkeypatch: pytest.MonkeyPatch, **known: CatalogItem) -> None:
 def artists(*names: str, origin: str = "korea", picked: str = "korea") -> ArtistDraft:
     """Six artists as Claude names them. `picked` holds the origins it saw in the answers."""
     names = (*names, *(f"없는 가수 {n}" for n in range(6 - len(names))))
-    fields = [field for field in ArtistDraft.model_fields if field != "picked"]
+    fields = [field for field in ArtistDraft.model_fields if field not in {"picked", "mix"}]
     return ArtistDraft.model_validate(
         {field: {"name": name, "origin": origin} for field, name in zip(fields, names, strict=True)}
-        | {"picked": [{"name": f"고른 {one}", "origin": one} for one in picked.split()]}
+        | {
+            "picked": [{"name": f"고른 {one}", "origin": one} for one in picked.split()],
+            "mix": "both",
+        }
     )
 
 
@@ -105,25 +108,24 @@ def song_catalog(monkeypatch: pytest.MonkeyPatch, **known: list[str]) -> list[li
     """The songs Apple has of each artist. Returns the names it was asked for."""
     asked: list[list[str]] = []
 
-    async def songs_by(_: object, names: Sequence[str]) -> dict[str, list[CatalogItem]]:
+    def song(title: str, artist: str) -> CatalogSong:
+        track = CatalogItem(
+            provider="itunes",
+            provider_id=title,
+            item_type="track",
+            title=title,
+            # Apple writes the name the way the visitor saw it.
+            subtitle={"IU": "아이유"}.get(artist, artist),
+            release_year=2019,
+            image_url="https://example.com/cover.jpg",
+            external_url="https://music.apple.com/us/song/1",
+        )
+        return CatalogSong(track, "K-Pop")
+
+    async def songs_by(_: object, names: Sequence[str]) -> dict[str, list[CatalogSong]]:
         asked.append([*names])
         return {
-            name: [
-                CatalogItem(
-                    provider="itunes",
-                    provider_id=title,
-                    item_type="track",
-                    title=title,
-                    # Apple writes the name the way the visitor saw it.
-                    subtitle={"IU": "아이유"}.get(name, name),
-                    release_year=2019,
-                    image_url="https://example.com/cover.jpg",
-                    external_url="https://music.apple.com/us/song/1",
-                )
-                for title in known[name]
-            ]
-            for name in names
-            if name in known
+            name: [song(title, name) for title in known[name]] for name in names if name in known
         }
 
     monkeypatch.setattr(ItunesMusicProvider, "songs_by", songs_by)
@@ -319,7 +321,7 @@ def test_songs_are_chosen_from_what_apple_has_of_the_artists(
     )
     assert asked == [["백예린", "혁오", "넬", "없는 가수 0", "없는 가수 1", "없는 가수 2"]]
     listed = asked_of(sent)[1].partition("<songs>")[2]
-    assert "1. Square — 백예린 (2019)\n2. Bunny — 백예린 (2019)\n3. TOMBOY — 혁오" in listed
+    assert "1. Square — 백예린 (2019, K-Pop)\n2. Bunny — 백예린 (2019, K-Pop)\n3. TOMBOY" in listed
     # The title counts when the number is another, and a song that is not listed is not shown.
     assert (shown(result), result.complete) == (["TOMBOY", "Square", "기억을 걷는 시간"], True)
     first = result.items[0]
@@ -348,7 +350,16 @@ def test_artists_and_songs_from_the_answers_are_not_offered_again(
     song_catalog(monkeypatch, IU=["좋은 날"], 이하이=["누구 없소"], 백예린=["한숨", "Square"])
     named = artists("IU", "이하이", "백예린")
     _, sent = recommend(settings, monkeypatch, named, songs((1, "Square")), to=music_request())
-    assert asked_of(sent)[1].endswith("<songs>\n1. Square — 백예린 (2019)\n</songs>")
+    assert asked_of(sent)[1].endswith("<songs>\n1. Square — 백예린 (2019, K-Pop)\n</songs>")
+
+
+def test_the_number_tells_two_songs_of_the_same_name_apart(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    song_catalog(monkeypatch, 넬=["Stay"], 백예린=["Stay"])
+    named = artists("넬", "백예린")
+    result, _ = recommend(settings, monkeypatch, named, songs((2, "Stay")), to=music_request())
+    assert [item.creator for item in result.items] == ["백예린"]
 
 
 @pytest.mark.parametrize(

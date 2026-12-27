@@ -154,7 +154,7 @@ def test_the_songs_of_several_artists_take_one_lookup(settings: Settings) -> Non
         song(112, "Good Day (Karaoke Version)"),
         song(101, "Through the Night"),
         song(120, "Someone Else's Song", 3),
-        song(130, "Just Like the Rain", 2),
+        song(130, "Just Like the Rain", 2, primaryGenreName="K-Pop"),
     ]
     artists = {
         "아이유": [
@@ -178,10 +178,11 @@ def test_the_songs_of_several_artists_take_one_lookup(settings: Settings) -> Non
     songs = run_with_transport(
         handler, lambda client: ItunesMusicProvider(settings, client).songs_by([*artists])
     )
-    assert {name: [song.title for song in own] for name, own in songs.items()} == {
+    assert {name: [song.track.title for song in own] for name, own in songs.items()} == {
         "아이유": ["좋은 날", "밤편지"],
         "GRAY": ["Just Like the Rain"],
     }
+    assert [song.genre for song in songs["GRAY"]] == ["K-Pop"]
     assert lookups == ["1,2", "102,101,130"]
 
 
