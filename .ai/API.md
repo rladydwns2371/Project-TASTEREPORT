@@ -87,7 +87,7 @@ Query:
 }
 ```
 
-`provider`는 `wikidata | itunes`, `item_type`은 `movie | artist | track`이다. `original_title`은 `title`이 한국어 제목일 때의 원제다. `has_more`는 온라인에서 더 찾을 수 있다는 뜻이다. 초성이나 한 글자 검색처럼 온라인에서 찾을 수 없는 말이면 `false`다. 영화 이미지는 출처·저작자·라이선스를 함께 표시할 수 있는 경우에만 제공한다. 음악 응답은 같은 형태를 사용하며 이미지·세부 정보가 없을 수 있다. 공급자 원시 응답은 노출하지 않는다.
+`provider`는 `wikidata | itunes`, `item_type`은 `movie | artist | track`이다. `original_title`은 `title`이 한국어 제목일 때의 원제다. `has_more`는 온라인에서 더 찾을 수 있다는 뜻이다. 초성, 한 글자, `ㅠㅠ`처럼 온라인에서 찾을 수 없는 말이면 `false`다. 영화 이미지는 출처·저작자·라이선스를 함께 표시할 수 있는 경우에만 제공한다. 음악 응답은 같은 형태를 사용하며 이미지·세부 정보가 없을 수 있다. 공급자 원시 응답은 노출하지 않는다.
 
 구현된 검색 오류:
 
@@ -151,6 +151,7 @@ Query:
 
 - `answers`에는 테마의 모든 질문이 한 번씩 들어간다. 질문 ID와 역할의 짝이 맞지 않으면 422다.
 - `contents`는 최대 5개, `options`는 최대 20개, `user_text`는 최대 300자다.
+- 콘텐츠의 `provider_id`는 100자, `title`과 `subtitle`은 200자, `detail`은 300자까지다. 화면이 이 길이에 맞춰 잘라 보낸다.
 - `provider`는 `wikidata | itunes | manual`이다. `manual`은 카탈로그에서 찾지 못해 사용자가 직접 적은 제목이다.
 - `skip_reason`은 `forgot | no_music | no_specific_song`이다. 음악을 듣지 않는다는 답과 정해 둔 곡이 없다는 답을 구분한다.
 
@@ -158,7 +159,7 @@ Query:
 
 음악 응답: 점수와 등급 대신 `rarity_percent`(1~50), `taste_age`(10~70), `taste_age_label`, `teto_percent`와 `egen_percent`(합 100), `energy_reason`을 포함한다.
 
-`character`는 `name`, `emoji`, `tagline`, `keywords` 3개, `visual_id`(`cat | fox | robot | alien | bear | unicorn`)다. `evidence`의 `question_id`는 실제로 답한 질문이어야 한다. 요청에 없거나 답하지 않은 질문을 근거로 든 카드는 버리고 규칙 카드로 바꾼다.
+`character`는 `name`, `emoji`, `tagline`, `keywords` 3개, `visual_id`(`cat | fox | robot | alien | bear | unicorn`)다. `evidence`의 `question_id`는 실제로 답한 질문이어야 한다. `options`, `contents`, `user_text`, `skip_reason` 가운데 하나라도 있으면 답한 것으로 본다. 요청에 없거나 답하지 않은 질문을 근거로 든 카드는 버리고 규칙 카드로 바꾼다.
 
 `generated_by`는 `claude | fallback`이며 모델의 출력이 아니라 서버가 실제 호출 경로에 따라 정한다. `fallback`일 때 `fallback_reason`이 이유를 알려 준다.
 

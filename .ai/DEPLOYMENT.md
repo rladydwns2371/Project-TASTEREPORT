@@ -24,7 +24,8 @@ Browser
 ```
 
 - 화면은 rewrite 없이 `VITE_API_BASE_URL`로 백엔드를 직접 부른다. 백엔드의 CORS 응답이 화면 주소를 허용하는 것을 확인했다.
-- `main`에 합치면 두 프로젝트가 운영 환경에 배포된다. 커밋 상태의 `Vercel`이 백엔드, `Vercel – taste-report-web`이 프론트다.
+- `main`에 합치면 두 프로젝트가 운영 환경에 배포된다. GitHub 커밋 상태의 `Vercel – taste-report-api`와 `Vercel – taste-report-web`에서 결과를 본다.
+- 다른 브랜치를 push하면 미리보기 배포가 생긴다. 미리보기는 Vercel에 로그인해야 열리고, 운영 API가 미리보기 주소를 허용하지 않아 검색과 분석은 연결되지 않는다. 화면을 보는 용도로만 쓴다.
 
 ## 2. 콜드 스타트 조사 결과
 
@@ -90,8 +91,8 @@ Browser
 
 2026-12-27 기준:
 
-- [x] 백엔드 pytest 125개와 Ruff를 통과시킨다.
-- [x] 프론트 `pnpm typecheck`, `pnpm test` 73개, `pnpm test:e2e` 13개, `pnpm build`를 통과시킨다.
+- [x] 백엔드 pytest 153개와 Ruff를 통과시킨다.
+- [x] 프론트 `pnpm typecheck`, `pnpm test` 76개, `pnpm test:e2e` 46개, `pnpm build`를 통과시킨다.
 - [x] `.env`, API 키, 원문 사용자 답변이 Git에 포함되지 않았는지 확인한다.
 - [ ] 배포할 변경을 `main`에 합친다.
 
@@ -103,7 +104,7 @@ Browser
 - [ ] 자동 감지가 불명확하면 `pyproject.toml`의 `[tool.vercel]`에 `entrypoint = "app.main:app"`을 명시한다.
 - [ ] Python 3.12와 런타임 의존성 설치가 성공하는지 확인한다.
 - [x] Production의 `/api/health`와 `/docs`가 응답하는지 확인한다.
-- [ ] 새 버전 배포 뒤 `/api/catalog/movies/search?query=ㅎㅇㅈ&scope=index`가 헤어질 결심을 돌려주는지 확인한다. `app/data/films.tsv`가 Function에 들어 있다는 뜻이다. 이 파일이 없으면 서버가 시작하지 못한다. Vercel 문서상 Python Function은 프로젝트 파일을 모두 포함하고, 패키지로 설치해도 들어가도록 `pyproject.toml`의 package-data에 넣어 두었다.
+- [ ] `main`에 합치기 전에 미리보기 배포의 `/api/catalog/movies/search?query=ㅎㅇㅈ&scope=index`가 헤어질 결심을 돌려주는지 확인한다. Vercel에 로그인한 브라우저로 연다. `app/data/films.tsv`가 Function에 들어 있다는 뜻이다. 이 파일이 없으면 서버가 시작하지 못한다. Vercel 문서상 Python Function은 프로젝트 파일을 모두 포함하고, 패키지로 설치해도 들어가도록 `pyproject.toml`의 package-data에 넣어 두었다.
 - [ ] Python Runtime이 현재 Beta라는 점을 발표용 운영 위험으로만 기록하고 실제 장애 여부는 smoke test로 판단한다.
 
 ## 5. 백엔드 환경 변수
