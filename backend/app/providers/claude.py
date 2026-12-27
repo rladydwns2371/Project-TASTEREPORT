@@ -20,7 +20,6 @@ from app.prompts.common import COMMON_SYSTEM_PROMPT
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
 from app.providers.ai_errors import (
-    AnalysisError,
     AnalysisInvalidOutputError,
     AnalysisNotConfiguredError,
     AnalysisRateLimitError,
@@ -34,9 +33,8 @@ from app.schemas.reports import (
     MusicCard,
     RecommendationResponse,
     ReportResponse,
-    VerifiedRecommendation,
 )
-from app.services.recommendations import SHOWN, suggest_films, suggest_songs
+from app.services.recommendations import SHOWN, suggest
 from app.services.report_analysis import build_analysis_payload, to_report
 
 logger = logging.getLogger(__name__)
@@ -156,8 +154,6 @@ class ClaudeAnalysisProvider:
             return await _once_more_if_broken(write_card)
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
-        confirmed: list[VerifiedRecommendation] = []
-        suggest = suggest_films if request.theme == "movie" else suggest_songs
         try:
             async with self._claude() as client:
 
@@ -166,30 +162,28 @@ class ClaudeAnalysisProvider:
                         partial(self._ask, client, system, content, shape)
                     )
 
-                await suggest(request, confirmed, ask=ask, note=self._note, settings=self.settings)
-        except (AnalysisError, CatalogProviderError) as exc:
+                items = await suggest(request, ask=ask, note=self._note, settings=self.settings)
+        except CatalogProviderError as exc:
             logger.warning(
-                "Recommendations cut short theme=%s error=%s confirmed=%d",
+                "Recommendations could not be checked theme=%s error=%s",
                 request.theme,
                 type(exc).__name__,
-                len(confirmed),
             )
-            if not confirmed:
-                if isinstance(exc, AnalysisError):
-                    raise
-                return RecommendationResponse(
-                    complete=False,
-                    message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
-                )
-        logger.info("Recommendations theme=%s steps=%s", request.theme, self.timings)
-        if len(confirmed) >= SHOWN:
-            return RecommendationResponse(items=confirmed[:SHOWN], complete=True)
+            return RecommendationResponse(
+                complete=False,
+                message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+            )
+        logger.info(
+            "Recommendations theme=%s shown=%d steps=%s", request.theme, len(items), self.timings
+        )
+        if len(items) == SHOWN:
+            return RecommendationResponse(items=items, complete=True)
         return RecommendationResponse(
-            items=confirmed,
+            items=items,
             complete=False,
             message=(
                 "실제로 있는지 확인된 작품만 먼저 보여드려요."
-                if confirmed
+                if items
                 else "이번에는 실제로 확인되는 추천작이 없었어요. 다시 받아볼까요?"
             ),
         )

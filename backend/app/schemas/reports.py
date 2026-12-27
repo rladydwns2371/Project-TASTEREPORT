@@ -162,34 +162,39 @@ class MusicCardReport(MusicCard, ReportProvenance):
 Origin = Literal["korea", "global"]
 
 
-class FilmSuggestion(BaseModel):
+# The drafts ask for a fixed number of works with one field each. The schema of a list cannot ask for
+# ten, and Claude mostly stopped at three. It cannot leave out a field.
+
+
+class FilmIdea(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     display_title: str = Field(min_length=1, max_length=120)
     # Required, though they can be null: the model may skip a field that has a default, and
     # without the director and the year two films with the same title cannot be told apart.
     creator: str | None = Field(max_length=120)
     release_year: int | None = Field(ge=1800, le=2200)
-    genre: str = Field(min_length=1, max_length=50)
-    reason: str = Field(min_length=5, max_length=120)
-    origin: Origin
 
 
 class FilmDraft(BaseModel):
-    """Five fields and not a list. The schema of a list cannot ask for five, and Claude mostly
-    stopped at three. It cannot leave out a field."""
-
-    first: FilmSuggestion
-    second: FilmSuggestion
-    third: FilmSuggestion
-    fourth: FilmSuggestion
-    fifth: FilmSuggestion
+    # Written first, so the films follow from it.
+    clue: str = Field(max_length=200)
+    first: FilmIdea
+    second: FilmIdea
+    third: FilmIdea
+    fourth: FilmIdea
+    fifth: FilmIdea
+    sixth: FilmIdea
+    seventh: FilmIdea
+    eighth: FilmIdea
+    ninth: FilmIdea
+    tenth: FilmIdea
 
     @property
-    def films(self) -> list[FilmSuggestion]:
-        return [self.first, self.second, self.third, self.fourth, self.fifth]
+    def films(self) -> list[FilmIdea]:
+        return [value for _, value in self if isinstance(value, FilmIdea)]
 
 
-class ArtistSuggestion(BaseModel):
+class ArtistIdea(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     origin: Origin
 
@@ -197,44 +202,53 @@ class ArtistSuggestion(BaseModel):
 class ArtistDraft(BaseModel):
     # Claude goes through the picks one by one before it says what they have in common. Asked for
     # that alone, Haiku took a list of Korean artists with English names for a mixed one.
-    picked: list[ArtistSuggestion]
+    picked: list[ArtistIdea]
     mix: Origin | Literal["both"]
-    first: ArtistSuggestion
-    second: ArtistSuggestion
-    third: ArtistSuggestion
-    fourth: ArtistSuggestion
-    fifth: ArtistSuggestion
-    sixth: ArtistSuggestion
+    first: ArtistIdea
+    second: ArtistIdea
+    third: ArtistIdea
+    fourth: ArtistIdea
+    fifth: ArtistIdea
+    sixth: ArtistIdea
 
     @property
-    def in_market(self) -> list[ArtistSuggestion]:
+    def in_market(self) -> list[ArtistIdea]:
         """Whoever picked only Korean artists, or none at all, gets suggestions of the same kind."""
-        artists = [self.first, self.second, self.third, self.fourth, self.fifth, self.sixth]
+        artists = [value for _, value in self if isinstance(value, ArtistIdea)]
         origins = {artist.origin for artist in self.picked}
         if len(origins) != 1:
             return artists
         return [artist for artist in artists if artist.origin in origins]
 
 
-class SongChoice(BaseModel):
+class Choice(BaseModel):
     number: int
     title: str = Field(min_length=1, max_length=200)
     reason: str = Field(min_length=5, max_length=120)
     genre: str = Field(min_length=1, max_length=50)
 
 
-class SongDraft(BaseModel):
-    first: SongChoice
-    second: SongChoice
-    third: SongChoice
-    fourth: SongChoice
+class ChoiceDraft(BaseModel):
+    """One more than the page shows, in case one of them is not on the list."""
+
+    first: Choice
+    second: Choice
+    third: Choice
+    fourth: Choice
 
     @property
-    def songs(self) -> list[SongChoice]:
+    def choices(self) -> list[Choice]:
         return [self.first, self.second, self.third, self.fourth]
 
 
-class VerifiedRecommendation(FilmSuggestion):
+class VerifiedRecommendation(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    display_title: str = Field(min_length=1, max_length=120)
+    creator: str | None = Field(default=None, max_length=120)
+    release_year: int | None = Field(default=None, ge=1800, le=2200)
+    reason: str = Field(min_length=5, max_length=120)
+    origin: Origin
+    genre: str = Field(min_length=1, max_length=50)
     image_url: str | None = Field(default=None, max_length=1000)
     external_url: str | None = Field(default=None, max_length=1000)
     image_credit_label: str | None = Field(default=None, max_length=300)

@@ -2,7 +2,6 @@ import asyncio
 import json
 import re
 from collections.abc import Sequence
-from typing import Any
 
 import httpx2  # the HTTP library of the Anthropic SDK
 import pytest
@@ -14,7 +13,7 @@ from app.api.routes.reports import get_analysis_provider
 from app.core.config import Settings
 from app.main import app
 from app.providers import claude
-from app.providers.ai_errors import AnalysisUnavailableError
+from app.providers.ai_errors import AnalysisTimeoutError, AnalysisUnavailableError
 from app.providers.claude import ClaudeAnalysisProvider
 from app.providers.errors import CatalogProviderUnavailableError
 from app.providers.film_index import FilmIndex, IndexedFilm
@@ -26,31 +25,64 @@ from app.schemas.reports import (
     MUSIC_ROLES,
     AnalyzeRequest,
     ArtistDraft,
-    ArtistSuggestion,
+    ArtistIdea,
+    Choice,
+    ChoiceDraft,
     FilmDraft,
-    FilmSuggestion,
+    FilmIdea,
     RecommendationResponse,
-    SongChoice,
-    SongDraft,
 )
 from app.services import recommendations
 
 
-def films(*titles: str, origin: str = "global") -> FilmDraft:
-    """Five films as Claude names them. The titles that are not given are made up."""
-    names = [*titles, *(f"지어낸 영화 {n}" for n in range(5 - len(titles)))]
+def slots(shape: type[BaseModel]) -> list[str]:
+    """The fields that hold one work or artist each."""
+    ideas = (FilmIdea, ArtistIdea, Choice)
+    return [name for name, field in shape.model_fields.items() if field.annotation in ideas]
+
+
+def films(*titles: str) -> FilmDraft:
+    """Ten films as Claude names them. The titles that are not given are made up."""
+    names = [*titles, *(f"지어낸 영화 {n}" for n in range(10 - len(titles)))]
     return FilmDraft.model_validate(
-        {
-            field: {
+        {"clue": "끝난 뒤에 남는 것"}
+        | {
+            slot: {
                 "title": name,
+                "display_title": name,
                 "creator": "모델이 적은 감독",
                 "release_year": 2000,
-                "reason": "답변에 담긴 여운과 잘 이어져요.",
-                "origin": origin,
-                "genre": "드라마",
-                "display_title": name,
             }
-            for field, name in zip(FilmDraft.model_fields, names, strict=True)
+            for slot, name in zip(slots(FilmDraft), names, strict=True)
+        }
+    )
+
+
+def artists(*names: str, origin: str = "korea", picked: str = "korea") -> ArtistDraft:
+    """Six artists as Claude names them. `picked` holds the origins it saw in the answers."""
+    names = (*names, *(f"없는 가수 {n}" for n in range(6 - len(names))))
+    return ArtistDraft.model_validate(
+        {"picked": [{"name": f"고른 {one}", "origin": one} for one in picked.split()]}
+        | {"mix": "both"}
+        | {
+            slot: {"name": name, "origin": origin}
+            for slot, name in zip(slots(ArtistDraft), names, strict=True)
+        }
+    )
+
+
+def choices(*picks: str | tuple[int, str]) -> ChoiceDraft:
+    """Four works as Claude chooses them from the list, by title or by number and title."""
+    padded = [*picks, *["목록에 없는 작품"] * (4 - len(picks))]
+    return ChoiceDraft.model_validate(
+        {
+            slot: {
+                "number": pick[0] if isinstance(pick, tuple) else 0,
+                "title": pick[1] if isinstance(pick, tuple) else pick,
+                "reason": "답변에 담긴 여운과 잘 이어져요.",
+                "genre": "드라마",
+            }
+            for slot, pick in zip(slots(ChoiceDraft), padded, strict=True)
         }
     )
 
@@ -62,7 +94,7 @@ def film(item_id: str, title: str) -> CatalogItem:
         item_type="movie",
         title=title,
         original_title=f"{title} (original)",
-        detail="카탈로그의 감독",
+        detail=f"{title}의 감독",
         release_year=2016,
         external_url=f"https://www.wikidata.org/wiki/{item_id}",
     )
@@ -73,35 +105,6 @@ def film_catalog(monkeypatch: pytest.MonkeyPatch, **known: CatalogItem) -> None:
         return [known.get(candidate.titles[0]) for candidate in candidates]
 
     monkeypatch.setattr(WikidataMovieProvider, "verify", verify)
-
-
-def artists(*names: str, origin: str = "korea", picked: str = "korea") -> ArtistDraft:
-    """Six artists as Claude names them. `picked` holds the origins it saw in the answers."""
-    names = (*names, *(f"없는 가수 {n}" for n in range(6 - len(names))))
-    fields = [field for field in ArtistDraft.model_fields if field not in {"picked", "mix"}]
-    return ArtistDraft.model_validate(
-        {field: {"name": name, "origin": origin} for field, name in zip(fields, names, strict=True)}
-        | {
-            "picked": [{"name": f"고른 {one}", "origin": one} for one in picked.split()],
-            "mix": "both",
-        }
-    )
-
-
-def songs(*choices: tuple[int, str]) -> SongDraft:
-    """Four songs as Claude picks them from the list, by number and title."""
-    padded = [*choices, *[(0, "목록에 없는 곡")] * (4 - len(choices))]
-    return SongDraft.model_validate(
-        {
-            field: {
-                "number": number,
-                "title": title,
-                "reason": "퇴근길에 고른 곡들과 잘 이어져요.",
-                "genre": "R&B",
-            }
-            for field, (number, title) in zip(SongDraft.model_fields, padded, strict=True)
-        }
-    )
 
 
 def song_catalog(monkeypatch: pytest.MonkeyPatch, **known: list[str]) -> list[list[str]]:
@@ -130,6 +133,15 @@ def song_catalog(monkeypatch: pytest.MonkeyPatch, **known: list[str]) -> list[li
 
     monkeypatch.setattr(ItunesMusicProvider, "songs_by", songs_by)
     return asked
+
+
+def movie_request_with(*picks: tuple[str, str]) -> AnalyzeRequest:
+    answers = movie_answers()
+    answers[1]["contents"] = [
+        {"provider": "wikidata", "provider_id": item_id, "item_type": "movie", "title": title}
+        for item_id, title in picks
+    ]
+    return AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
 
 
 def music_request() -> AnalyzeRequest:
@@ -169,8 +181,8 @@ def recommend(
     monkeypatch: pytest.MonkeyPatch,
     *answers: BaseModel | httpx2.Response,
     to: AnalyzeRequest | None = None,
-) -> tuple[RecommendationResponse, list[Any]]:
-    """What a visitor gets when Claude gives these answers, and what Claude was sent."""
+) -> tuple[RecommendationResponse, list[str]]:
+    """What a visitor gets when Claude gives these answers, and what Claude was asked."""
     sent = stand_in_for_claude(
         monkeypatch,
         *(
@@ -178,101 +190,95 @@ def recommend(
             for answer in answers
         ),
     )
-    return asyncio.run(ClaudeAnalysisProvider(settings).recommend(to or movie_request())), sent
+    result = asyncio.run(ClaudeAnalysisProvider(settings).recommend(to or movie_request()))
+    return result, [request["messages"][0]["content"] for request in sent]
 
 
 def shown(result: RecommendationResponse) -> list[str]:
     return [item.display_title for item in result.items]
 
 
-def asked_of(sent: list[Any]) -> list[str]:
-    return [request["messages"][0]["content"] for request in sent]
+def listed(content: str) -> list[str]:
+    """The works that Claude could choose from."""
+    return re.findall(r"^\d+\. (.+) — ", content.partition("<works>")[2], re.MULTILINE)
 
 
-@pytest.mark.parametrize("shape", [FilmDraft, ArtistDraft, SongDraft])
-def test_claude_cannot_stop_early_or_leave_a_field_out(shape: type[BaseModel]) -> None:
-    """The schema of a list cannot ask for five, and Haiku stopped after three."""
-    assert shape.model_json_schema()["required"] == list(shape.model_fields)
-    for item in (FilmSuggestion, ArtistSuggestion, SongChoice):
-        assert item.model_json_schema()["required"] == list(item.model_fields)
+def test_claude_cannot_stop_early_or_leave_a_field_out() -> None:
+    """The schema of a list cannot ask for five films, and Haiku stopped after three."""
+    for shape in (FilmDraft, FilmIdea, ArtistDraft, ArtistIdea, ChoiceDraft, Choice):
+        assert shape.model_json_schema()["required"] == list(shape.model_fields)
 
 
-def test_films_come_with_the_facts_of_the_catalog(
+def test_claude_chooses_from_films_that_exist_and_are_new(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     film_catalog(
         monkeypatch,
         **{
-            "이미 고른 영화": film("Q1", "이미 고른 영화"),  # the user picked Q1
+            "이미 고른 영화": film("Q1", "이미 고른 영화"),  # the visitor picked Q1
             "인생 영화": film("Q9", "인생 영화"),  # same title as a picked film
-            "컨택트": film("Q2", "컨택트"),
-            "Arrival": film("Q2", "컨택트"),  # the same film suggested twice
+            "Arrival": film("Q2", "컨택트"),
+            "컨택트": film("Q2", "컨택트"),  # the same film named twice
+            "패터슨": film("Q3", "패터슨"),
+            "마더": film("Q4", "마더"),
         },
     )
-    named = films("이미 고른 영화", "인생 영화", "컨택트", "Arrival", "지어낸 영화")
-    result, _ = recommend(settings, monkeypatch, named)
-    assert shown(result) == ["컨택트"]
-    assert (result.items[0].creator, result.items[0].release_year) == ("카탈로그의 감독", 2016)
-    assert result.complete is False
+    named = films(
+        "이미 고른 영화", "인생 영화", "Arrival", "컨택트", "패터슨", "마더", "지어낸 영화"
+    )
+    result, asked = recommend(settings, monkeypatch, named, choices("마더", "인생 영화", "컨택트"))
+    assert "1. 컨택트 — 컨택트의 감독 (2016)\n2. 패터슨 — 패터슨의 감독 (2016)\n3. 마더" in asked[1]
+    # What is not on the list is not shown, whatever Claude says.
+    assert (shown(result), result.complete) == (["마더", "컨택트"], False)
+    assert (result.items[0].creator, result.items[0].release_year) == ("마더의 감독", 2016)
+    assert result.items[0].title == "마더 (original)"
 
 
-def test_three_confirmed_films_need_no_second_request(
+def test_claude_is_asked_for_more_when_too_few_films_are_left(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Of the films it named, many were the ones that the visitor had picked."""
     known = {title: film(f"Q{n}", title) for n, title in enumerate(("가", "나", "다", "라"), 20)}
     film_catalog(monkeypatch, **known)
-    result, sent = recommend(settings, monkeypatch, films("지어낸 영화", *known))
-    assert (shown(result), result.complete, result.message) == (["가", "나", "다"], True, None)
-    assert len(sent) == 1
-
-
-def test_claude_is_told_which_films_to_leave_out(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Somebody who had picked ten films was offered three of them, and then the same three."""
-    film_catalog(
-        monkeypatch, 컨택트=film("Q2", "컨택트"), 패터슨=film("Q3", "패터슨"), 가=film("Q4", "가")
+    result, asked = recommend(
+        settings, monkeypatch, films("가"), films("가", "나", "다", "라"), choices("라", "나", "가")
     )
-    result, sent = recommend(
-        settings, monkeypatch, films("컨택트", "지어낸 영화"), films("컨택트", "패터슨", "가")
-    )
-    assert (shown(result), result.complete) == (["컨택트", "패터슨", "가"], True)
-    first, second = asked_of(sent)
-    assert "- 이미 고른 영화: 인생 영화\n" in first and "지어낸 영화" not in first
-    assert second.startswith(first) and "컨택트" in second and "지어낸 영화" in second
+    assert (shown(result), result.complete, result.message) == (["라", "나", "가"], True, None)
+    first, second, last = asked
+    assert first.endswith("같은 시리즈까지 빼고 적습니다: 인생 영화")
+    assert "인생 영화, 가, 지어낸 영화 0, 지어낸 영화 1" in second
+    assert listed(last) == ["가", "나", "다", "라"]
 
 
 @pytest.mark.parametrize(
-    ("picks", "origin", "is_shown"),
+    ("picks", "expected"),
     [
-        ("Q100", "global", False),
-        ("Q100", "korea", True),
-        ("Q200", "korea", False),
-        ("Q100 Q200", "global", True),
-        ("Q100 Q999", "global", True),  # nobody knows where Q999 is from
+        ("Q100", ["한국 영화"]),
+        ("Q200", ["해외 영화"]),
+        ("Q100 Q200", ["한국 영화", "해외 영화"]),
+        ("Q100 Q999", ["한국 영화", "해외 영화"]),  # nobody knows where Q999 is from
     ],
 )
 def test_korean_films_are_followed_by_korean_films(
-    picks: str, origin: str, is_shown: bool, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    picks: str, expected: list[str], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     index = FilmIndex(
         IndexedFilm(item_id, item_id, None, 2000, (), is_korean, 10)
-        for item_id, is_korean in (("Q100", True), ("Q200", False))
+        for item_id, is_korean in (("Q100", True), ("Q200", False), ("Q300", True), ("Q400", False))
     )
     monkeypatch.setattr(recommendations, "get_film_index", lambda: index)
-    film_catalog(monkeypatch, 컨택트=film("Q2", "컨택트"))
-    answers = movie_answers()
-    answers[1]["contents"] = [
-        {"provider": "wikidata", "provider_id": pick, "item_type": "movie", "title": pick}
-        for pick in picks.split()
-    ]
-    request = AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
-    result, _ = recommend(settings, monkeypatch, films("컨택트", origin=origin), to=request)
-    assert shown(result) == (["컨택트"] if is_shown else [])
+    known = {"한국 영화": film("Q300", "한국 영화"), "해외 영화": film("Q400", "해외 영화")}
+    film_catalog(monkeypatch, **known)
+    named = films(*known)
+    request = movie_request_with(*((pick, pick) for pick in picks.split()))
+    result, asked = recommend(settings, monkeypatch, named, named, choices(*known), to=request)
+    assert listed(asked[-1]) == shown(result) == expected
+    origins = {"한국 영화": "korea", "해외 영화": "global"}
+    assert [item.origin for item in result.items] == [origins[title] for title in expected]
 
 
 @pytest.mark.parametrize(
-    ("picked", "named", "is_shown"),
+    ("picked", "named", "is_listed"),
     [
         ("어벤져스: 엔드게임", "어벤져스: 인피니티 워", False),
         ("범죄도시 4", "범죄도시", False),
@@ -282,71 +288,55 @@ def test_korean_films_are_followed_by_korean_films(
     ],
 )
 def test_other_parts_of_a_picked_film_are_not_offered(
-    picked: str, named: str, is_shown: bool, settings: Settings, monkeypatch: pytest.MonkeyPatch
+    picked: str, named: str, is_listed: bool, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    film_catalog(monkeypatch, **{named: film("Q2", named)})
-    answers = movie_answers()
-    answers[1]["contents"] = [
-        {"provider": "wikidata", "provider_id": "Q1", "item_type": "movie", "title": picked}
-    ]
-    request = AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
-    result, _ = recommend(settings, monkeypatch, films(named), to=request)
-    assert shown(result) == ([named] if is_shown else [])
+    film_catalog(monkeypatch, **{named: film("Q2", named), "패터슨": film("Q3", "패터슨")})
+    names = films(named, "패터슨")
+    request = movie_request_with(("Q1", picked))
+    _, asked = recommend(settings, monkeypatch, names, names, choices(), to=request)
+    assert listed(asked[-1]) == ([named, "패터슨"] if is_listed else ["패터슨"])
 
 
-def test_what_was_confirmed_is_shown_when_nothing_better_comes(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    film_catalog(monkeypatch, 컨택트=film("Q2", "컨택트"))
-    for later in (answer_with('{"first": {', "max_tokens"), httpx2.Response(500), films()):
-        result, _ = recommend(settings, monkeypatch, films("컨택트"), later)
-        assert (shown(result), result.complete, result.retryable) == (["컨택트"], False, True)
-
-
-def test_the_time_limit_covers_the_catalog_as_well(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The page gives up after a while. What was confirmed by then has to reach it."""
-    answers = iter([[film("Q2", "컨택트"), None, None, None, None], None])
-
-    async def verify(_: object, __: object) -> list[CatalogItem | None]:
-        if (answer := next(answers)) is None:
-            await asyncio.sleep(5)
-        return answer or []
-
-    monkeypatch.setattr(WikidataMovieProvider, "verify", verify)
-    monkeypatch.setattr(claude, "TIMEOUT_SECONDS", 0.5)
-    result, sent = recommend(settings, monkeypatch, films("컨택트"))
-    assert (shown(result), len(sent)) == (["컨택트"], 2)
-
-
-def test_films_are_not_shown_when_they_cannot_be_checked(
+def test_nothing_is_shown_when_the_catalog_does_not_answer(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def broken_verify(self, candidates):
         raise CatalogProviderUnavailableError
 
     monkeypatch.setattr(WikidataMovieProvider, "verify", broken_verify)
-    result, sent = recommend(settings, monkeypatch, films("컨택트"))
-    assert (result.items, result.retryable, len(sent)) == ([], True, 1)
+    result, asked = recommend(settings, monkeypatch, films("컨택트"))
+    assert (result.items, result.retryable, len(asked)) == ([], True, 1)
     assert "확인하지 못했어요" in (result.message or "")
+
+
+def test_the_time_limit_covers_the_catalog_as_well(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page gives up after a while, so an answer after that reaches nobody."""
+
+    async def slow_verify(self, candidates):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(WikidataMovieProvider, "verify", slow_verify)
+    monkeypatch.setattr(claude, "TIMEOUT_SECONDS", 0.5)
+    with pytest.raises(AnalysisTimeoutError):
+        recommend(settings, monkeypatch, films("컨택트"))
 
 
 def test_songs_are_chosen_from_what_apple_has_of_the_artists(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    asked = song_catalog(
-        monkeypatch, 백예린=["Square", "Bunny"], 혁오=["TOMBOY"], 넬=["기억을 걷는 시간"]
+    names = song_catalog(monkeypatch, 백예린=["Square", "Bunny"], 혁오=["TOMBOY"], 넬=["Stay"])
+    picks = choices((3, "TOMBOY"), (9, "Square"), (1, "지어낸 곡"), (4, "Stay"))
+    result, asked = recommend(
+        settings, monkeypatch, artists("백예린", "혁오", "넬"), picks, to=music_request()
     )
-    choices = songs((3, "TOMBOY"), (9, "Square"), (1, "지어낸 곡"), (4, "기억을 걷는 시간"))
-    result, sent = recommend(
-        settings, monkeypatch, artists("백예린", "혁오", "넬"), choices, to=music_request()
+    assert names == [["백예린", "혁오", "넬", "없는 가수 0", "없는 가수 1", "없는 가수 2"]]
+    assert (
+        "1. Square — 백예린 (2019, K-Pop)\n2. Bunny — 백예린 (2019, K-Pop)\n3. TOMBOY" in asked[1]
     )
-    assert asked == [["백예린", "혁오", "넬", "없는 가수 0", "없는 가수 1", "없는 가수 2"]]
-    listed = asked_of(sent)[1].partition("<songs>")[2]
-    assert "1. Square — 백예린 (2019, K-Pop)\n2. Bunny — 백예린 (2019, K-Pop)\n3. TOMBOY" in listed
-    # The title counts when the number is another, and a song that is not listed is not shown.
-    assert (shown(result), result.complete) == (["TOMBOY", "Square", "기억을 걷는 시간"], True)
+    # The title counts when the number is another.
+    assert (shown(result), result.complete) == (["TOMBOY", "Square", "Stay"], True)
     first = result.items[0]
     assert (first.creator, first.release_year, first.origin) == ("혁오", 2019, "korea")
     assert first.image_credit_label == "Apple iTunes"
@@ -358,11 +348,11 @@ def test_a_second_song_of_an_artist_only_fills_a_gap(
     song_catalog(monkeypatch, 백예린=["Square", "Bunny"], 혁오=["TOMBOY"], 넬=["Stay"])
     named = artists("백예린", "혁오", "넬")
     for last, expected in (
-        ((4, "Stay"), ["Square", "TOMBOY", "Stay"]),
-        ((1, "Square"), ["Square", "TOMBOY", "Bunny"]),
+        ("Stay", ["Square", "TOMBOY", "Stay"]),
+        ("Square", ["Square", "TOMBOY", "Bunny"]),
     ):
-        choices = songs((1, "Square"), (2, "Bunny"), (3, "TOMBOY"), last)
-        result, _ = recommend(settings, monkeypatch, named, choices, to=music_request())
+        picks = choices("Square", "Bunny", "TOMBOY", last)
+        result, _ = recommend(settings, monkeypatch, named, picks, to=music_request())
         assert shown(result) == expected
 
 
@@ -372,8 +362,8 @@ def test_artists_and_songs_from_the_answers_are_not_offered_again(
     """The visitor picked 아이유, 이하이 and her song 한숨. Another singer may have a 한숨 too."""
     song_catalog(monkeypatch, IU=["좋은 날"], 이하이=["누구 없소"], 백예린=["한숨", "Square"])
     named = artists("IU", "이하이", "백예린")
-    _, sent = recommend(settings, monkeypatch, named, songs((1, "Square")), to=music_request())
-    assert asked_of(sent)[1].endswith("<songs>\n1. Square — 백예린 (2019, K-Pop)\n</songs>")
+    _, asked = recommend(settings, monkeypatch, named, choices("Square"), to=music_request())
+    assert listed(asked[1]) == ["Square"]
 
 
 def test_the_number_tells_two_songs_of_the_same_name_apart(
@@ -381,7 +371,7 @@ def test_the_number_tells_two_songs_of_the_same_name_apart(
 ) -> None:
     song_catalog(monkeypatch, 넬=["Stay"], 백예린=["Stay"])
     named = artists("넬", "백예린")
-    result, _ = recommend(settings, monkeypatch, named, songs((2, "Stay")), to=music_request())
+    result, _ = recommend(settings, monkeypatch, named, choices((2, "Stay")), to=music_request())
     assert [item.creator for item in result.items] == ["백예린"]
 
 
@@ -392,15 +382,15 @@ def test_the_number_tells_two_songs_of_the_same_name_apart(
 def test_korean_artists_are_followed_by_korean_artists(
     picked: str, origin: str, is_asked: bool, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    asked = song_catalog(monkeypatch)
+    names = song_catalog(monkeypatch)
     named = artists("Keane", origin=origin, picked=picked)
-    result, sent = recommend(settings, monkeypatch, named, to=music_request())
-    assert ("Keane" in asked[0]) is is_asked
+    result, asked = recommend(settings, monkeypatch, named, to=music_request())
+    assert ("Keane" in names[0]) is is_asked
     # There is nothing to choose from, so Claude is not asked to.
-    assert (len(sent), result.items, result.retryable) == (1, [], True)
+    assert (len(asked), result.items, result.retryable) == (1, [], True)
 
 
-def test_songs_need_both_answers_of_claude(
+def test_works_without_a_reason_are_not_shown(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     song_catalog(monkeypatch, 백예린=["Square"])
@@ -413,11 +403,17 @@ def test_songs_need_both_answers_of_claude(
 def test_a_short_list_can_be_explained_from_the_outside(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    film_catalog(monkeypatch, 컨택트=film("Q2", "컨택트"))
-    too_long = films("컨택트").model_dump()
-    too_long["first"]["reason"] = "가" * 200
-    broken = answer_with(json.dumps(too_long))
-    stand_in_for_claude(monkeypatch, broken, answer_with(films("컨택트").model_dump_json()))
+    known = {title: film(f"Q{n}", title) for n, title in enumerate(("가", "나", "다"), 20)}
+    film_catalog(monkeypatch, **known)
+    too_long = films().model_dump()
+    too_long["first"]["title"] = "가" * 200
+    stand_in_for_claude(
+        monkeypatch,
+        answer_with(json.dumps(too_long)),
+        answer_with(films("가").model_dump_json()),
+        answer_with(films("나", "다").model_dump_json()),
+        answer_with(choices("가").model_dump_json()),
+    )
     app.dependency_overrides[get_analysis_provider] = lambda: ClaudeAnalysisProvider(settings)
     try:
         response = TestClient(app).post(
@@ -426,11 +422,13 @@ def test_a_short_list_can_be_explained_from_the_outside(
         )
     finally:
         app.dependency_overrides.clear()
+    assert len(response.json()["items"]) == 1
     steps = re.findall(r'(\w+);dur=\d+;desc="([^"]*)"', response.headers["server-timing"])
     assert steps == [
-        ("claude", "invalid first.reason.string_too_long"),
+        ("claude", "invalid first.title.string_too_long"),
         ("claude", "1 tokens"),
-        ("catalog", "5 films of the right origin, 1 found, 1 new"),
+        ("catalog", "1 of 10 films found, 1 to choose from"),
         ("claude", "1 tokens"),
-        ("catalog", "5 films of the right origin, 1 found, 0 new"),
+        ("catalog", "2 of 10 films found, 3 to choose from"),
+        ("claude", "1 tokens"),
     ]

@@ -1,22 +1,29 @@
-"""What to watch or listen to next. Claude chooses, and a real catalog has the last word.
+"""What to watch or listen to next.
 
-The two themes go in opposite directions. Claude Haiku knows films: we found every title it named,
-so it names films and they are looked up. Of the songs it named we found fewer than half. It does
-know artists, so it names those, and then chooses from the songs that Apple has of them.
+Claude names candidates, a catalog says which of them exist, and from those Claude chooses and
+writes the reasons. One request for all of it did not work with Haiku. We found fewer than half of the
+songs it named, and its films were often the ones that the visitor had picked. It does know artists,
+so it names those, and the songs come from the catalog.
 """
 
 import re
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from pydantic import BaseModel
 
 from app.core.config import Settings
 from app.core.text import clip
-from app.prompts.recommendations import ARTIST_PROMPT, FILM_PROMPT, SONG_PROMPT
+from app.prompts.recommendations import (
+    ARTIST_PROMPT,
+    FILM_CHOICE_PROMPT,
+    FILM_PROMPT,
+    SONG_CHOICE_PROMPT,
+)
 from app.providers.film_index import get_film_index
-from app.providers.itunes import CatalogSong, ItunesMusicProvider
+from app.providers.itunes import ItunesMusicProvider
 from app.providers.matching import TitleCandidate, normalize_title, same_title
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import CatalogItem
@@ -24,11 +31,10 @@ from app.schemas.reports import (
     AnalyzeRequest,
     AnswerContent,
     ArtistDraft,
+    Choice,
+    ChoiceDraft,
     FilmDraft,
-    FilmSuggestion,
     Origin,
-    SongChoice,
-    SongDraft,
     VerifiedRecommendation,
 )
 from app.services.report_analysis import build_analysis_payload
@@ -44,23 +50,62 @@ class Ask(Protocol):
 Note = Callable[[str, float, str], None]
 
 
-async def suggest_films(
-    request: AnalyzeRequest,
-    confirmed: list[VerifiedRecommendation],
-    *,
-    ask: Ask,
-    note: Note,
-    settings: Settings,
-) -> None:
-    """Adds to `confirmed`, so what is there by then can be shown when the time runs out."""
+@dataclass(frozen=True, slots=True)
+class _Candidate:
+    """A work that exists and that the visitor did not pick."""
+
+    work: CatalogItem
+    origin: Origin
+    genre: str | None = None
+
+    def __str__(self) -> str:
+        by = self.work.detail if self.work.item_type == "movie" else self.work.subtitle
+        facts = ", ".join(str(fact) for fact in (self.work.release_year, self.genre) if fact)
+        return f"{self.work.title} — {by or '만든 사람 모름'}" + (f" ({facts})" if facts else "")
+
+
+async def suggest(
+    request: AnalyzeRequest, *, ask: Ask, note: Note, settings: Settings
+) -> list[VerifiedRecommendation]:
+    is_film = request.theme == "movie"
+    find = _find_films if is_film else _find_songs
+    listed = await find(request, ask=ask, note=note, settings=settings)
+    if not listed:
+        return []
+
+    lines = "\n".join(f"{number}. {candidate}" for number, candidate in enumerate(listed, 1))
+    draft = await ask(
+        FILM_CHOICE_PROMPT if is_film else SONG_CHOICE_PROMPT,
+        f"{build_analysis_payload(request)}\n\n<works>\n{lines}\n</works>",
+        ChoiceDraft,
+    )
+    chosen: list[VerifiedRecommendation] = []
+    others: list[VerifiedRecommendation] = []
+    for choice in draft.choices:
+        if (candidate := _find_choice(choice, listed)) is None:
+            continue
+        item = _to_recommendation(candidate, choice)
+        by_the_same = [one for one in (*chosen, *others) if one.creator == item.creator]
+        if any(one.display_title == item.display_title for one in by_the_same):
+            continue
+        # A second work of the same director or artist only fills a gap.
+        (others if by_the_same else chosen).append(item)
+    return [*chosen, *others][:SHOWN]
+
+
+async def _find_films(
+    request: AnalyzeRequest, *, ask: Ask, note: Note, settings: Settings
+) -> list[_Candidate]:
     picked = _picked(request)
+    picked_ids = {content.provider_id for content in picked}
+    seen = _series(*(content.title for content in picked))
     market = _market(picked)
-    payload = build_analysis_payload(request) + _film_rules(picked, market)
-    suggested: list[FilmSuggestion] = []
+    listed: list[_Candidate] = []
+    named: list[str] = []
     for _ in range(2):
-        draft = await ask(FILM_PROMPT, payload + _ask_for_others(suggested, confirmed), FilmDraft)
+        rules = _film_rules(picked, named, market)
+        draft = await ask(FILM_PROMPT, build_analysis_payload(request) + rules, FilmDraft)
         started_at = time.perf_counter()
-        films = [film for film in draft.films if market in (None, film.origin)]
         matches = await WikidataMovieProvider(settings).verify(
             [
                 TitleCandidate(
@@ -68,82 +113,59 @@ async def suggest_films(
                     creator=film.creator,
                     release_year=film.release_year,
                 )
-                for film in films
+                for film in draft.films
             ]
         )
-        picked_ids = {content.provider_id for content in picked}
-        seen = _series(*(content.title for content in picked))
-        for item in confirmed:
-            seen |= _series(item.display_title, item.title)
-        known = len(confirmed)
-        for film, match in zip(films, matches, strict=True):
+        for match in matches:
             if match is None or match.provider_id in picked_ids:
                 continue
             series = _series(match.title, match.original_title)
-            if series & seen:
+            # Films that the list does not have lack a Korean article, so they are hardly Korean.
+            film = get_film_index().get(match.provider_id)
+            origin: Origin = "korea" if film and film.is_korean else "global"
+            if series & seen or market not in (None, origin):
                 continue
             seen |= series
-            confirmed.append(_to_recommendation(match, film, film.origin))
+            listed.append(_Candidate(match, origin))
         found = sum(match is not None for match in matches)
         note(
             "catalog",
             started_at,
-            f"{len(films)} films of the right origin, {found} found, {len(confirmed) - known} new",
+            f"{found} of {len(matches)} films found, {len(listed)} to choose from",
         )
-        if len(confirmed) >= SHOWN:
-            return
-        suggested += draft.films
+        if len(listed) >= SHOWN:
+            break
+        named += [film.display_title for film in draft.films]
+    return listed
 
 
-async def suggest_songs(
-    request: AnalyzeRequest,
-    confirmed: list[VerifiedRecommendation],
-    *,
-    ask: Ask,
-    note: Note,
-    settings: Settings,
-) -> None:
-    payload = build_analysis_payload(request)
-    draft = await ask(ARTIST_PROMPT, payload, ArtistDraft)
-
+async def _find_songs(
+    request: AnalyzeRequest, *, ask: Ask, note: Note, settings: Settings
+) -> list[_Candidate]:
+    draft = await ask(ARTIST_PROMPT, build_analysis_payload(request), ArtistDraft)
     started_at = time.perf_counter()
     picked = _picked(request)
     heard = {
         normalize_title(content.title if content.item_type == "artist" else content.subtitle or "")
         for content in picked
     }
-    seen = {normalize_title(content.title) for content in picked if content.item_type == "track"}
+    seen = _names(*(content.title for content in picked if content.item_type == "track"))
     artists = draft.in_market
     songs = await ItunesMusicProvider(settings).songs_by([artist.name for artist in artists])
     # Claude may write IU where the visitor picked 아이유. Apple's spelling is the visitor's.
     listed = [
-        (song, artist.origin)
+        _Candidate(song.track, artist.origin, song.genre)
         for artist in artists
         for song in songs.get(artist.name, [])
         if not _names(artist.name, song.track.subtitle) & heard
         and not _names(song.track.title, song.track.original_title) & seen
     ]
-    note("catalog", started_at, f"{len(artists)} artists of the right origin, {len(listed)} songs")
-    if not listed:
-        return
-
-    lines = "\n".join(
-        f"{number}. {song.track.title} — {song.track.subtitle} "
-        f"({song.track.release_year or '연도 모름'}, {song.genre or '장르 모름'})"
-        for number, (song, _) in enumerate(listed, 1)
+    note(
+        "catalog",
+        started_at,
+        f"{len(artists)} artists of the right origin, {len(listed)} songs to choose from",
     )
-    choices = await ask(SONG_PROMPT, f"{payload}\n\n<songs>\n{lines}\n</songs>", SongDraft)
-    others: list[VerifiedRecommendation] = []
-    for choice in choices.songs:
-        if (found := _find_song(choice, listed)) is None:
-            continue
-        track, origin = found
-        shown = [item for item in (*confirmed, *others) if item.creator == track.subtitle]
-        if any(item.display_title == track.title for item in shown):
-            continue
-        # A second song of the same artist only fills a gap.
-        (others if shown else confirmed).append(_to_recommendation(track, choice, origin))
-    confirmed += others
+    return listed
 
 
 def _picked(request: AnalyzeRequest) -> list[AnswerContent]:
@@ -175,72 +197,55 @@ def _market(picked: Sequence[AnswerContent]) -> Origin | None:
     return "global" if kinds == {False} else None
 
 
-def _film_rules(picked: Sequence[AnswerContent], market: Origin | None) -> str:
+def _film_rules(
+    picked: Sequence[AnswerContent], named: Sequence[str], market: Origin | None
+) -> str:
     """Goes to the end of the request. As a rule in the system prompt it was overlooked, and
     somebody who had picked ten films was offered three of them again."""
     mix: dict[Origin | None, str] = {
-        "korea": "고른 영화가 모두 한국 영화이니, 추천도 모두 한국 영화(origin은 korea)로 고릅니다.",
-        "global": "고른 영화가 모두 해외 영화이니, 추천도 모두 해외 영화(origin은 global)로 고릅니다.",
-        None: "한국 영화와 해외 영화를 섞어 고릅니다.",
+        "korea": "고른 영화가 모두 한국 영화이니, 열 편도 모두 한국 영화로 적습니다.",
+        "global": "고른 영화가 모두 해외 영화이니, 열 편도 모두 해외 영화로 적습니다.",
+        None: "한국 영화와 해외 영화를 섞어 적습니다.",
     }
-    lines = ["넣지 않는 영화:"]
-    if titles := ", ".join(dict.fromkeys(content.title for content in picked)):
-        lines.append(f"- 이미 고른 영화: {titles}")
-        lines.append("- 고른 영화와 같은 시리즈나 같은 세계관의 다른 영화")
-    lines.append("- 이미 봤을 영화: 천만 관객을 넘긴 한국 영화, 아카데미 작품상을 받은 영화")
-    return "\n".join(["\n", *lines, mix[market]])
+    lines = [mix[market]]
+    if titles := ", ".join(dict.fromkeys([*(content.title for content in picked), *named])):
+        lines.append(f"이미 본 영화이니 같은 시리즈까지 빼고 적습니다: {titles}")
+    return "\n\n" + "\n".join(lines)
 
 
-def _ask_for_others(
-    suggested: Sequence[FilmSuggestion], confirmed: Sequence[VerifiedRecommendation]
-) -> str:
-    """Without the names Claude would suggest the same films again."""
-    if not suggested:
-        return ""
-    titles = ", ".join(film.display_title for film in suggested)
-    return (
-        f"\n앞서 적은 영화 가운데 {len(confirmed)}편만 쓸 수 있었습니다. 이 영화들도 빼고, 실제로 "
-        f"있다고 확신하는 다른 영화로 다섯 편을 새로 적습니다: {titles}"
-    )
-
-
-def _find_song(
-    choice: SongChoice, listed: Sequence[tuple[CatalogSong, Origin]]
-) -> tuple[CatalogItem, Origin] | None:
+def _find_choice(choice: Choice, listed: Sequence[_Candidate]) -> _Candidate | None:
     """The reason was written for the title, so the title decides when the number is another."""
-    named = [
-        (number, song.track, origin)
-        for number, (song, origin) in enumerate(listed, 1)
-        if same_title(song.track.title, choice.title)
+    fitting = [
+        (number, candidate)
+        for number, candidate in enumerate(listed, 1)
+        if same_title(candidate.work.title, choice.title)
     ]
     # Two artists can have a song of the same name. Then the number tells them apart.
-    named.sort(key=lambda entry: entry[0] != choice.number)
-    return named[0][1:] if named else None
+    return min(fitting, key=lambda entry: entry[0] != choice.number)[1] if fitting else None
 
 
-def _to_recommendation(
-    match: CatalogItem, written: FilmSuggestion | SongChoice, origin: Origin
-) -> VerifiedRecommendation:
-    """Facts come from the catalog. Only the reason, the origin and the genre come from Claude."""
-    if match.item_type == "movie":
-        credit = match.image_credit
-        creator = match.detail
+def _to_recommendation(candidate: _Candidate, choice: Choice) -> VerifiedRecommendation:
+    """Facts come from the catalog. Only the reason and the genre come from Claude."""
+    work = candidate.work
+    if work.item_type == "movie":
+        credit = work.image_credit
+        creator = work.detail
         credit_label = clip(f"{credit.creator} · {credit.license}", 300) if credit else None
         credit_url = str(credit.source_url) if credit else None
     else:
-        creator = match.subtitle
-        credit_label = "Apple iTunes" if match.image_url else None
-        credit_url = str(match.external_url) if match.image_url and match.external_url else None
+        creator = work.subtitle
+        credit_label = "Apple iTunes" if work.image_url else None
+        credit_url = str(work.external_url) if work.image_url and work.external_url else None
     return VerifiedRecommendation(
-        title=clip(match.original_title or match.title, 120),
-        display_title=clip(match.title, 120),
+        title=clip(work.original_title or work.title, 120),
+        display_title=clip(work.title, 120),
         creator=clip(creator, 120) if creator else None,
-        release_year=match.release_year,
-        reason=written.reason,
-        origin=origin,
-        genre=written.genre,
-        image_url=str(match.image_url) if match.image_url else None,
-        external_url=str(match.external_url) if match.external_url else None,
+        release_year=work.release_year,
+        reason=choice.reason,
+        origin=candidate.origin,
+        genre=choice.genre,
+        image_url=str(work.image_url) if work.image_url else None,
+        external_url=str(work.external_url) if work.external_url else None,
         image_credit_label=credit_label,
         image_credit_url=credit_url,
     )
