@@ -63,6 +63,13 @@ SHOWN_RECOMMENDATIONS = 3
 class ClaudeAnalysisProvider:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
+        # What this visitor waited for, as entries of a Server-Timing header. Browsers show them, so
+        # a slow card or a short list of recommendations can be explained without the server's log.
+        self.timings: list[str] = []
+
+    def _note(self, step: str, started_at: float, result: str) -> None:
+        milliseconds = (time.perf_counter() - started_at) * 1000
+        self.timings.append(f'{step};dur={milliseconds:.0f};desc="{result}"')
 
     @asynccontextmanager
     async def _claude(self) -> AsyncIterator[AsyncAnthropic]:
@@ -121,6 +128,7 @@ class ClaudeAnalysisProvider:
             # it stays out of the log.
             problems = [(error["loc"], error["type"]) for error in exc.errors(include_input=False)]
             logger.warning("Claude answer broke the shape=%s problems=%s", shape.__name__, problems)
+            self._note("claude", started_at, "invalid answer")
             raise AnalysisInvalidOutputError("answer does not fit the schema") from exc
         if response.parsed_output is None:
             logger.warning(
@@ -137,6 +145,7 @@ class ClaudeAnalysisProvider:
             response.usage.input_tokens,
             response.usage.output_tokens,
         )
+        self._note("claude", started_at, f"{response.usage.output_tokens} tokens")
         return response.parsed_output
 
     async def analyze(self, request: AnalyzeRequest) -> ReportResponse:
@@ -219,6 +228,7 @@ class ClaudeAnalysisProvider:
             )
             for item in candidates
         ]
+        started_at = time.perf_counter()
         matches = (
             await WikidataMovieProvider(self.settings).verify(lookups)
             if request.theme == "movie"
@@ -239,6 +249,13 @@ class ClaudeAnalysisProvider:
                 continue
             seen_titles |= titles
             items.append(_to_recommendation(candidate, match))
+        found = sum(match is not None for match in matches)
+        self._note(
+            "catalog",
+            started_at,
+            f"{len(draft.candidates)} suggested, {len(candidates)} of the right origin, "
+            f"{found} found, {len(items)} new",
+        )
         return items
 
 

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -114,6 +115,8 @@ def movie_card() -> MovieCard:
 
 
 class FakeAnalysisProvider:
+    timings = ()
+
     async def analyze(self, request: AnalyzeRequest) -> ReportResponse:
         assert request.theme == "movie"
         return to_report(request, movie_card())
@@ -155,6 +158,8 @@ def test_movie_report_route_preserves_contract() -> None:
 
 
 class NotConfiguredAnalysisProvider:
+    timings = ()
+
     async def analyze(self, request: AnalyzeRequest) -> MovieCardReport:
         raise AnalysisNotConfiguredError
 
@@ -614,6 +619,24 @@ def test_the_time_limit_covers_the_catalog_as_well(
     monkeypatch.setattr(claude, "TIMEOUT_SECONDS", 0.5)
     result, sent = recommend(settings, monkeypatch, draft("컨택트"))
     assert (shown(result), len(sent)) == (["컨택트"], 2)
+
+
+def test_a_short_list_can_be_explained_from_the_outside(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog_with(monkeypatch, 컨택트=film("Q2", "컨택트"))
+    stand_in_for_claude(monkeypatch, answer_with(draft("컨택트", "지어낸 영화").model_dump_json()))
+    app.dependency_overrides[get_analysis_provider] = lambda: ClaudeAnalysisProvider(settings)
+    try:
+        response = client.post(
+            "/api/reports/movie/recommendations",
+            json={"theme": "movie", "answers": movie_answers()},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    steps = re.findall(r'(\w+);dur=\d+;desc="([^"]*)"', response.headers["server-timing"])
+    assert [step for step, _ in steps] == ["claude", "catalog", "claude", "catalog"]
+    assert steps[1][1] == "2 suggested, 2 of the right origin, 1 found, 1 new"
 
 
 def test_recommendations_are_not_shown_when_they_cannot_be_checked(

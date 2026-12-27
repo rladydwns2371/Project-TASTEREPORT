@@ -210,6 +210,12 @@ Query:
 }
 ```
 
+두 분석 API는 `Server-Timing` 헤더로 단계별 시간과 개수를 알려 준다. 브라우저 개발자 도구의 네트워크 탭에서 볼 수 있고, 추천이 세 개가 안 될 때 후보가 어느 단계에서 빠졌는지 알 수 있다. 작품 이름과 답변은 넣지 않는다.
+
+```text
+Server-Timing: claude;dur=2874;desc="612 tokens", catalog;dur=640;desc="5 suggested, 5 of the right origin, 3 found, 3 new"
+```
+
 추천을 만들지 못해도 HTTP 200으로 응답해 카드 결과와 격리한다. 테마·답변 계약 오류만 422다.
 
 | 상황 | `items` | `message` | `retryable` |

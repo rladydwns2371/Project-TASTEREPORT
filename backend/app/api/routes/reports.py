@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 
 from app.core.config import Settings, get_settings
@@ -35,6 +35,7 @@ def error_response(status_code: int, code: str, message: str) -> JSONResponse:
 async def analyze_report(
     theme: str,
     request: AnalyzeRequest,
+    response: Response,
     provider: Annotated[ClaudeAnalysisProvider, Depends(get_analysis_provider)],
 ) -> MovieCardReport | MusicCardReport | JSONResponse:
     if theme not in {"movie", "music"} or request.theme != theme:
@@ -44,12 +45,15 @@ async def analyze_report(
     except AnalysisError as exc:
         logger.warning("Card analysis fallback theme=%s error=%s", theme, type(exc).__name__)
         return build_fallback_report(request, exc.reason)
+    finally:
+        response.headers["Server-Timing"] = ", ".join(provider.timings)
 
 
 @router.post("/{theme}/recommendations", response_model=RecommendationResponse)
 async def recommend_report(
     theme: str,
     request: AnalyzeRequest,
+    response: Response,
     provider: Annotated[ClaudeAnalysisProvider, Depends(get_analysis_provider)],
 ) -> RecommendationResponse | JSONResponse:
     if theme not in {"movie", "music"} or request.theme != theme:
@@ -69,3 +73,5 @@ async def recommend_report(
             ),
             retryable=is_configured,
         )
+    finally:
+        response.headers["Server-Timing"] = ", ".join(provider.timings)
