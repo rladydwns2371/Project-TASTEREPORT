@@ -104,7 +104,7 @@ Browser
 - [ ] 자동 감지가 불명확하면 `pyproject.toml`의 `[tool.vercel]`에 `entrypoint = "app.main:app"`을 명시한다.
 - [ ] Python 3.12와 런타임 의존성 설치가 성공하는지 확인한다.
 - [x] Production의 `/api/health`와 `/docs`가 응답하는지 확인한다.
-- [ ] `main`에 합치기 전에 미리보기 배포의 `/api/catalog/movies/search?query=ㅎㅇㅈ&scope=index`가 헤어질 결심을 돌려주는지 확인한다. Vercel에 로그인한 브라우저로 연다. `app/data/films.tsv`가 Function에 들어 있다는 뜻이다. 이 파일이 없으면 서버가 시작하지 못한다. Vercel 문서상 Python Function은 프로젝트 파일을 모두 포함하고, 패키지로 설치해도 들어가도록 `pyproject.toml`의 package-data에 넣어 두었다.
+- [x] Production의 `/api/catalog/movies/search?query=ㅎㅇㅈ&scope=index`가 헤어질 결심을 돌려주는지 확인한다(2026-12-27 확인). `app/data/films.tsv`가 Function에 들어 있다는 뜻이다. 이 파일이 없으면 서버가 시작하지 못한다. Vercel 문서상 Python Function은 프로젝트 파일을 모두 포함하고, 패키지로 설치해도 들어가도록 `pyproject.toml`의 package-data에 넣어 두었다.
 - [ ] Python Runtime이 현재 Beta라는 점을 발표용 운영 위험으로만 기록하고 실제 장애 여부는 smoke test로 판단한다.
 
 ## 5. 백엔드 환경 변수
@@ -163,7 +163,36 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] 발표 직전 영화·음악 카드와 추천을 실제 호출해 Anthropic 키 만료·권한 문제를 확인한다.
 - [ ] 장애 시 보여줄 로컬 실행 또는 녹화 대안을 준비한다.
 
-## 9. 참고한 공식 문서
+## 9. Vercel에서 옮기기
+
+Vercel을 떠나 무료이고 품질이 더 나은 곳에 계속 배포하기로 했다. 옮길 곳은 정하지 않았다. 아래는 2026-12-27에 확인한 내용이다.
+
+지금 배포에서 느린 쪽은 화면이 아니라 서버다. 한국의 개발 컴퓨터에서 다섯 번씩 부른 첫 응답의 가운데 값이다.
+
+| 대상 | 첫 응답 |
+|---|---|
+| Vercel의 화면 HTML | 68ms |
+| Cloudflare Pages의 서울 엣지 | 78ms |
+| Vercel의 API(미국 동부) | 271ms |
+
+서버를 옮길 곳은 다음을 감당해야 한다. 개발 컴퓨터에서 잰 값이다.
+
+- 메모리 133MB, 시작 4.4초, 영화 검색 한 번에 CPU 약 9ms
+- 카드 요청 하나가 Claude를 최대 12초 기다린다.
+
+| 후보 | 맞는 점 | 걸리는 점 |
+|---|---|---|
+| Cloudflare(화면) | 정적 파일 요청이 무료이고 횟수 제한이 없다 | 서버 코드는 요청당 CPU 10ms까지라 지금의 Python 서버를 그대로 옮길 수 없다 |
+| Google Cloud Run(서버) | 서울 리전이 있다. 달마다 요청 200만 번, 18만 vCPU초, 36만 GiB초가 무료다 | 결제 카드가 필요하다. 서울은 단가가 높아 무료 몫이 더 빨리 줄고, 무료 통신량은 북미 안에서만 준다 |
+| Render(서버) | 카드 없이 쓸 수 있다 | 15분 동안 요청이 없으면 잠들고 깨는 데 1분쯤 걸린다. 운영용으로 쓰지 말라고 안내한다 |
+
+옮길 때 함께 할 일:
+
+- [ ] 공개 분석 API의 호출 제한을 먼저 정한다. 호스팅이 무료여도 Claude 호출 비용은 따로 나간다.
+- [ ] 주소가 바뀌면 `FRONTEND_ORIGINS`, `VITE_API_BASE_URL`, `VITE_SITE_URL`과 README의 링크를 함께 바꾼다.
+- [ ] Vercel 프로젝트를 끄고, 거기에 등록한 키가 있으면 지운다. 끄기 전까지는 `main`에 합칠 때마다 Vercel에도 배포된다.
+
+## 10. 참고한 공식 문서
 
 - Vercel Functions: https://vercel.com/docs/functions
 - Fluid Compute: https://vercel.com/docs/fluid-compute
@@ -173,3 +202,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - Hobby 플랜: https://vercel.com/docs/plans/hobby
 - 환경 변수: https://vercel.com/docs/environment-variables
 - 모노레포: https://vercel.com/docs/monorepos
+- Cloudflare 정적 파일 요금과 한도: https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+- Cloudflare Workers 한도: https://developers.cloudflare.com/workers/platform/limits/
+- Google Cloud Run 요금: https://cloud.google.com/run/pricing
+- Render 무료 서버: https://render.com/docs/free
