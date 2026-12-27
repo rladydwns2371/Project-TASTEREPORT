@@ -120,10 +120,73 @@ class ItunesMusicProvider:
             raise failures[0]
         songs = [[] if isinstance(result, BaseException) else result for result in searches]
         korean = await self._korean_details([raw for group in songs for raw in group]) or {}
-        return [
-            self._first_match(candidate, group, korean)
-            for candidate, group in zip(candidates, songs, strict=True)
-        ]
+        return await asyncio.gather(
+            *(
+                self._confirm(candidate, group, korean)
+                for candidate, group in zip(candidates, songs, strict=True)
+            )
+        )
+
+    async def _confirm(
+        self,
+        candidate: TitleCandidate,
+        songs: Sequence[RawResult],
+        korean: Mapping[Any, RawResult],
+    ) -> CatalogItem | None:
+        shared_titles = self._shared_korean_titles(songs, korean)
+        wanted = {title.casefold() for title in candidate.titles}
+
+        def is_other_version(raw: RawResult) -> bool:
+            """`Dynamite (Holiday Remix)` is the same song, but `Dynamite` is the one that was meant."""
+            versions = (raw, korean.get(raw.get("trackId"), {}))
+            return all(str(item.get("trackName")).casefold() not in wanted for item in versions)
+
+        unreadable: list[tuple[RawResult, str]] = []
+        for raw in sorted(songs, key=is_other_version):
+            local = korean.get(raw.get("trackId"), {})
+            name = str(raw.get("trackName") or "")
+            names = [
+                name,
+                str(local.get("trackName") or ""),
+                *shared_titles.get(normalize_title(name), []),
+            ]
+            matched = next(
+                (item for item in names for title in candidate.titles if same_title(item, title)),
+                None,
+            )
+            if not matched:
+                continue
+            artists = [str(item["artistName"]) for item in (raw, local) if item.get("artistName")]
+            if not candidate.creator or any(
+                same_creator(artist, candidate.creator) for artist in artists
+            ):
+                return self._to_track(raw, korean, known_as=matched)
+            is_korean = contains_hangul(candidate.creator)
+            if all(contains_hangul(artist) != is_korean for artist in artists):
+                unreadable.append((raw, matched))
+
+        if not candidate.creator or not unreadable:
+            return None
+        # Apple calls `트와이스` `TWICE`. Two scripts cannot be compared, but its artist search
+        # understands both. The name of a cover artist leads to somebody else.
+        artist_id = await self._find_artist_id(candidate.creator)
+        return next(
+            (
+                self._to_track(raw, korean, known_as=matched)
+                for raw, matched in unreadable
+                if artist_id and raw.get("artistId") == artist_id
+            ),
+            None,
+        )
+
+    async def _find_artist_id(self, name: str) -> Any:
+        try:
+            artists = await self._get_results(
+                "/search", {"term": name, "entity": "musicArtist", "limit": 1, "lang": "ko_kr"}
+            )
+        except CatalogProviderError:
+            return None
+        return artists[0].get("artistId") if artists else None
 
     async def _search_tracks(self, query: str, limit: int) -> tuple[list[CatalogItem], bool]:
         """Return the songs, and whether the Korean names are missing."""
@@ -336,34 +399,6 @@ class ItunesMusicProvider:
             if contains_hangul(title):
                 shared.setdefault(normalize_title(str(raw.get("trackName"))), []).append(title)
         return shared
-
-    @classmethod
-    def _first_match(
-        cls,
-        candidate: TitleCandidate,
-        songs: Sequence[RawResult],
-        korean: Mapping[Any, RawResult],
-    ) -> CatalogItem | None:
-        shared_titles = cls._shared_korean_titles(songs, korean)
-        for raw in songs:
-            local = korean.get(raw.get("trackId"), {})
-            name = str(raw.get("trackName") or "")
-            names = [
-                name,
-                str(local.get("trackName") or ""),
-                *shared_titles.get(normalize_title(name), []),
-            ]
-            matched = next(
-                (item for item in names for title in candidate.titles if same_title(item, title)),
-                None,
-            )
-            artist_matches = not candidate.creator or any(
-                same_creator(version.get("artistName"), candidate.creator)
-                for version in (raw, local)
-            )
-            if matched and artist_matches:
-                return cls._to_track(raw, korean, known_as=matched)
-        return None
 
     @staticmethod
     def _is_obvious_non_original(raw: Any) -> bool:

@@ -168,6 +168,55 @@ def test_verify_needs_both_the_title_and_the_artist(settings: Settings) -> None:
     assert calls == {"/search": 3, "/lookup": 1}
 
 
+def test_apple_decides_who_an_artist_written_in_another_script_is(settings: Settings) -> None:
+    def song(track_id: int, title: str, artist_id: int, artist: str) -> dict[str, object]:
+        names = {"trackName": title, "artistName": artist}
+        return {**GOOD_DAY, "trackId": track_id, "artistId": artist_id, **names}
+
+    cover = song(302, "DDU-DU DDU-DU", 9, "Mishi Chwan")
+    songs = {"TT": [song(301, "TT", 8, "Cover Band"), song(300, "TT", 7, "TWICE")]}
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/lookup":
+            return results({**cover, "artistName": "미시 찬"})
+        term = request.url.params["term"]
+        if request.url.params["entity"] == "musicArtist":
+            asked.append(term)
+            return results({"artistId": 7, "artistName": "TWICE"})
+        return results(*songs.get(term.split()[0], [cover]))
+
+    matches = run_with_transport(
+        handler,
+        lambda client: ItunesMusicProvider(settings, client).verify(
+            [
+                TitleCandidate(("TT",), "트와이스"),
+                TitleCandidate(("TT",), "Wonder Girls"),
+                TitleCandidate(("DDU-DU DDU-DU",), "BLACKPINK", 2018),
+                TitleCandidate(("DDU-DU DDU-DU",), "블랙핑크", 2018),
+            ]
+        ),
+    )
+    assert [match.subtitle if match else None for match in matches] == ["TWICE", None, None, None]
+    # Names that can be compared need no further request.
+    assert asked == ["트와이스"]
+
+
+def test_the_plain_version_is_suggested_before_a_remix(settings: Settings) -> None:
+    remix = {**GOOD_DAY, "trackId": 303, "trackName": "Good Day (Holiday Remix)"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return korean_store(request) if request.url.path == "/lookup" else results(remix, GOOD_DAY)
+
+    matches = run_with_transport(
+        handler,
+        lambda client: ItunesMusicProvider(settings, client).verify(
+            [TitleCandidate(("Good Day",), "IU"), TitleCandidate(("좋은 날",), "아이유")]
+        ),
+    )
+    assert [match.provider_id if match else None for match in matches] == ["102", "102"]
+
+
 def test_korean_title_is_borrowed_from_another_release_of_the_song(settings: Settings) -> None:
     original = {
         **GOOD_DAY,
