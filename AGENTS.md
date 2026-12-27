@@ -21,9 +21,8 @@
 
 ## 3. 현재 목표
 
-- 현재 단계: 개발 하네스와 영화 MVP 기반 구축
-- 우선 테마: 영화
-- 다음 핵심 작업: 영화 질문지 화면과 답변 상태 모델
+- 현재 단계: 영화·음악 두 테마의 질문, 분석, 결과, 공유까지 구현하고 배포함
+- 다음 핵심 작업: 실제 답변으로 분석 품질을 평가하고 실제 휴대폰에서 확인하기
 - 초기 범위에서 제외: 회원가입, 데이터베이스, 영구 결과 URL, 드라마·연예인 테마, 영화·음악 통합 프로필
 
 자세한 상태와 백로그는 `.ai/STATE.md`를 따른다.
@@ -81,6 +80,8 @@ taste-report/
 ```powershell
 cd frontend
 pnpm typecheck
+pnpm test
+pnpm test:e2e
 pnpm build
 ```
 
@@ -89,8 +90,13 @@ pnpm build
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m ruff check app tests scripts
+.\.venv\Scripts\python.exe -m ruff format --check app tests scripts
 ```
+
+`pnpm test:e2e`는 설치된 Chrome을 쓰고 서버를 흉내 내므로 백엔드가 필요 없다.
+
+화면 문구를 바꿨다면 `frontend/scripts/subset_fonts.py`로 글꼴을 다시 자른다.
 
 프론트–백엔드 연결 변경:
 
@@ -124,7 +130,8 @@ cd backend
 - API 타입과 화면 상태 타입을 명시한다. 불가피한 경우가 아니면 `any`를 사용하지 않는다.
 - 서버 데이터, 설문 진행 상태, 표현용 상태를 구분한다.
 - 로딩·빈 결과·부분 실패·재시도를 화면 상태로 설계한다.
-- 공유 카드의 9:16 레이아웃은 일반 결과 화면과 분리한다.
+- 공유 카드의 9:16 레이아웃은 일반 결과 화면과 분리한다. 미리보기와 저장 파일은 같은 Canvas 그림을 쓴다.
+- 질문의 문구·순서·역할은 `frontend/src/themes/`에서만 고치고, 질문 ID와 역할을 바꾸면 `backend/app/schemas/reports.py`도 함께 고친다.
 
 ### Backend
 
