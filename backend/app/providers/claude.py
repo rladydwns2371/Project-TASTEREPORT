@@ -1,8 +1,9 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from functools import partial
 
 from anthropic import (
     APIConnectionError,
@@ -56,6 +57,7 @@ TIMEOUT_SECONDS = 25.0
 # seconds instead of 4, or was cut off. The prompts have it write down the evidence before the
 # finding, which serves the same purpose. The 5.6 models reject a request to stop thinking.
 MODELS_THAT_WRITE_RIGHT_AWAY = {"claude-haiku-5-5"}
+SHOWN_RECOMMENDATIONS = 3
 
 
 class ClaudeAnalysisProvider:
@@ -151,43 +153,64 @@ class ClaudeAnalysisProvider:
             return await _once_more_if_broken(write_card)
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
+        """Three works that exist. Claude is asked for others when too few can be confirmed."""
         payload = build_analysis_payload(request)
-        draft: RecommendationDraft | None = None
+        suggested: list[RecommendationCandidate] = []
+        confirmed: list[VerifiedRecommendation] = []
         try:
             async with self._claude() as client:
-
-                async def suggest(correction: str = "") -> RecommendationDraft:
-                    return await self._ask(
-                        client, RECOMMENDATION_PROMPT, payload + correction, RecommendationDraft
+                for _ in range(2):
+                    content = payload + _ask_for_others(suggested, confirmed)
+                    ask = partial(
+                        self._ask, client, RECOMMENDATION_PROMPT, content, RecommendationDraft
                     )
-
-                draft = await _once_more_if_broken(suggest)
-                if issues := _recommendation_issues(request, draft):
-                    logger.info("Asking for other suggestions issues=%s", issues)
-                    draft = await suggest(
-                        f"\n이전 후보가 다음 규칙을 어겼습니다: {', '.join(issues)}. "
-                        "실제로 있는 작품으로 중복 없이 후보 5개를 다시 작성하세요."
-                    )
-        except AnalysisError:
-            # A list with a flaw is better than none. The catalog check drops what does not fit.
-            if draft is None:
-                raise
-        result = await self._verify_recommendations(request, draft)
+                    draft = await _once_more_if_broken(ask)
+                    suggested += draft.candidates
+                    confirmed += await self._confirm(request, draft, confirmed)
+                    if len(confirmed) >= SHOWN_RECOMMENDATIONS:
+                        break
+        except (AnalysisError, CatalogProviderError) as exc:
+            logger.warning(
+                "Recommendations cut short theme=%s error=%s confirmed=%d",
+                request.theme,
+                type(exc).__name__,
+                len(confirmed),
+            )
+            if not confirmed:
+                if isinstance(exc, AnalysisError):
+                    raise
+                return RecommendationResponse(
+                    complete=False,
+                    message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+                )
         logger.info(
-            "Recommendations prepared theme=%s suggested=%d verified=%d",
+            "Recommendations prepared theme=%s suggested=%d confirmed=%d",
             request.theme,
-            len(draft.candidates),
-            len(result.items),
+            len(suggested),
+            len(confirmed),
         )
-        return result
+        if len(confirmed) >= SHOWN_RECOMMENDATIONS:
+            return RecommendationResponse(items=confirmed[:SHOWN_RECOMMENDATIONS], complete=True)
+        return RecommendationResponse(
+            items=confirmed,
+            complete=False,
+            message=(
+                "실제로 있는지 확인된 작품만 먼저 보여드려요."
+                if confirmed
+                else "이번에는 실제로 확인되는 추천작이 없었어요. 다시 받아볼까요?"
+            ),
+        )
 
-    async def _verify_recommendations(
-        self, request: AnalyzeRequest, draft: RecommendationDraft
-    ) -> RecommendationResponse:
-        """Keep only suggestions that exist in a real catalog and that the user did not pick."""
-        candidates = draft.candidates
-        if draft.input_market != "mixed":
-            candidates = [item for item in candidates if item.origin == draft.input_market]
+    async def _confirm(
+        self,
+        request: AnalyzeRequest,
+        draft: RecommendationDraft,
+        confirmed: Sequence[VerifiedRecommendation],
+    ) -> list[VerifiedRecommendation]:
+        """The suggestions that exist in a real catalog and are new to the visitor."""
+        candidates = draft.in_market
+        if not candidates:
+            return []
         lookups = [
             TitleCandidate(
                 titles=tuple(dict.fromkeys((item.title, item.display_title))),
@@ -196,53 +219,45 @@ class ClaudeAnalysisProvider:
             )
             for item in candidates
         ]
-        try:
-            matches = (
-                await WikidataMovieProvider(self.settings).verify(lookups)
-                if request.theme == "movie"
-                else await ItunesMusicProvider(self.settings).verify(lookups)
-            )
-        except CatalogProviderError as exc:
-            logger.warning(
-                "Recommendation check unavailable theme=%s error=%s",
-                request.theme,
-                type(exc).__name__,
-            )
-            return RecommendationResponse(
-                items=[],
-                complete=False,
-                message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
-            )
+        matches = (
+            await WikidataMovieProvider(self.settings).verify(lookups)
+            if request.theme == "movie"
+            else await ItunesMusicProvider(self.settings).verify(lookups)
+        )
 
         contents = [content for answer in request.answers for content in answer.contents]
         picked_ids = {(content.provider, content.provider_id) for content in contents}
         seen_titles = {normalize_title(content.title) for content in contents}
+        for item in confirmed:
+            seen_titles |= _titles(item.display_title, item.title)
         items: list[VerifiedRecommendation] = []
         for candidate, match in zip(candidates, matches, strict=True):
             if match is None or (match.provider, match.provider_id) in picked_ids:
                 continue
-            titles = {
-                key
-                for title in (match.title, match.original_title)
-                if title and (key := normalize_title(title))
-            }
+            titles = _titles(match.title, match.original_title)
             if titles & seen_titles:
                 continue
             seen_titles |= titles
             items.append(_to_recommendation(candidate, match))
+        return items
 
-        items = items[:3]
-        if len(items) == 3:
-            return RecommendationResponse(items=items, complete=True)
-        return RecommendationResponse(
-            items=items,
-            complete=False,
-            message=(
-                "실제로 있는지 확인된 작품만 먼저 보여드려요."
-                if items
-                else "이번에는 실제로 확인되는 추천작이 없었어요. 다시 받아볼까요?"
-            ),
-        )
+
+def _titles(*titles: str | None) -> set[str]:
+    return {key for title in titles if title and (key := normalize_title(title))}
+
+
+def _ask_for_others(
+    suggested: Sequence[RecommendationCandidate], confirmed: Sequence[VerifiedRecommendation]
+) -> str:
+    """What the second request adds. Without the names Claude would suggest the same works again."""
+    if not suggested:
+        return ""
+    names = ", ".join(f"{item.display_title}({item.creator or '?'})" for item in suggested)
+    return (
+        f"\n\n앞서 받은 후보 {len(suggested)}개 가운데 {len(confirmed)}개만 쓸 수 있었습니다. 나머지는 "
+        "카탈로그에 없거나, 이미 고른 작품이거나, origin이 picked와 달랐습니다. 다음 후보를 "
+        f"모두 빼고, 실제로 있다고 확신하는 널리 알려진 다른 작품으로 5개를 새로 적으세요: {names}"
+    )
 
 
 async def _once_more_if_broken[T](ask: Callable[[], Awaitable[T]]) -> T:
@@ -280,17 +295,3 @@ def _to_recommendation(
         image_credit_label=credit_label,
         image_credit_url=credit_url,
     )
-
-
-def _recommendation_issues(request: AnalyzeRequest, draft: RecommendationDraft) -> list[str]:
-    issues: list[str] = []
-    if len(draft.candidates) < 3:
-        issues.append(f"후보가 {len(draft.candidates)}개뿐임")
-    if draft.input_market != "mixed":
-        matching = sum(item.origin == draft.input_market for item in draft.candidates)
-        if matching != len(draft.candidates):
-            issues.append(
-                f"전체 {len(draft.candidates)}개 중 input_market={draft.input_market} 후보가 "
-                f"{matching}개뿐임"
-            )
-    return issues

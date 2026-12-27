@@ -21,6 +21,7 @@ from app.providers.ai_errors import (
 )
 from app.providers.claude import ClaudeAnalysisProvider
 from app.providers.errors import CatalogProviderUnavailableError
+from app.providers.matching import TitleCandidate
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import CatalogItem
 from app.schemas.reports import (
@@ -30,6 +31,7 @@ from app.schemas.reports import (
     MovieCard,
     MovieCardReport,
     MusicCard,
+    PickedOrigin,
     RecommendationCandidate,
     RecommendationDraft,
     RecommendationResponse,
@@ -200,7 +202,7 @@ def test_recommendations_are_a_separate_partial_response() -> None:
     assert response.json()["complete"] is False
 
 
-def test_recommendation_draft_accepts_short_candidate_list_for_correction() -> None:
+def test_a_short_list_of_suggestions_is_no_error() -> None:
     candidate = {
         "title": "좋은 날",
         "creator": "아이유",
@@ -210,7 +212,7 @@ def test_recommendation_draft_accepts_short_candidate_list_for_correction() -> N
         "genre": "팝",
         "display_title": "좋은 날",
     }
-    draft = RecommendationDraft.model_validate({"input_market": "korea", "candidates": [candidate]})
+    draft = RecommendationDraft.model_validate({"picked": [], "candidates": [candidate]})
     assert len(draft.candidates) == 1
 
 
@@ -377,25 +379,6 @@ def test_the_time_limit_covers_both_tries(
     assert len(calls) == 2
 
 
-def test_the_first_suggestions_are_kept_when_better_ones_do_not_come(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Two are fewer than asked for, so Claude is asked again. That answer is cut off."""
-    first = draft("컨택트", "패터슨")
-    sent = stand_in_for_claude(
-        monkeypatch, answer_with(first.model_dump_json()), answer_that_was_cut_off()
-    )
-    checked: list[RecommendationDraft] = []
-
-    async def check(_: object, __: AnalyzeRequest, suggestions: RecommendationDraft):
-        checked.append(suggestions)
-        return RecommendationResponse(complete=False)
-
-    monkeypatch.setattr(ClaudeAnalysisProvider, "_verify_recommendations", check)
-    asyncio.run(ClaudeAnalysisProvider(settings).recommend(movie_request()))
-    assert (len(sent), checked) == (2, [first])
-
-
 def test_limits_registered_for_the_earlier_card_do_not_cut_this_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -439,6 +422,13 @@ def test_the_model_cannot_leave_out_what_tells_two_films_apart() -> None:
     )
 
 
+def test_a_suggestion_ends_with_a_short_field() -> None:
+    """Claude may close a list after its first item when each item ends with a long free text."""
+    for item in (RecommendationCandidate, PickedOrigin):
+        fields = list(item.model_json_schema()["properties"].values())
+        assert "enum" in fields[-1]
+
+
 def test_card_citing_an_unknown_question_is_rejected() -> None:
     card = movie_card()
     card.evidence[0].question_id = "movie_made_up"
@@ -478,17 +468,17 @@ def test_typed_in_title_is_accepted_and_kept_in_the_prompt() -> None:
     assert '"provider": "manual"' in build_analysis_payload(request)
 
 
-def draft(*titles: str, market: str = "global") -> RecommendationDraft:
+def draft(*titles: str, picked: str = "global", origin: str = "global") -> RecommendationDraft:
     return RecommendationDraft.model_validate(
         {
-            "input_market": market,
+            "picked": [{"name": name, "origin": name} for name in picked.split()],
             "candidates": [
                 {
                     "title": title,
                     "creator": "모델이 적은 감독",
                     "release_year": 2000,
                     "reason": "답변에 담긴 여운과 잘 이어져요.",
-                    "origin": "global",
+                    "origin": origin,
                     "genre": "드라마",
                     "display_title": title,
                 }
@@ -511,31 +501,119 @@ def film(item_id: str, title: str) -> CatalogItem:
     )
 
 
-def verify(settings: Settings, suggestions: RecommendationDraft) -> RecommendationResponse:
-    provider = ClaudeAnalysisProvider(settings)
-    return asyncio.run(provider._verify_recommendations(movie_request(), suggestions))
+def catalog_with(monkeypatch: pytest.MonkeyPatch, **films: CatalogItem) -> None:
+    async def verify(_: object, candidates: list[TitleCandidate]) -> list[CatalogItem | None]:
+        return [films.get(candidate.titles[0]) for candidate in candidates]
+
+    monkeypatch.setattr(WikidataMovieProvider, "verify", verify)
+
+
+def recommend(
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    *answers: RecommendationDraft | httpx2.Response,
+) -> tuple[RecommendationResponse, list[Any]]:
+    """What a visitor gets when Claude gives these answers, and what Claude was sent."""
+    sent = stand_in_for_claude(
+        monkeypatch,
+        *(
+            answer_with(answer.model_dump_json())
+            if isinstance(answer, RecommendationDraft)
+            else answer
+            for answer in answers
+        ),
+    )
+    return asyncio.run(ClaudeAnalysisProvider(settings).recommend(movie_request())), sent
+
+
+def shown(result: RecommendationResponse) -> list[str]:
+    return [item.display_title for item in result.items]
 
 
 def test_recommendations_use_catalog_facts_and_skip_picked_or_unknown_films(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def fake_verify(self, candidates):
-        found = {
+    catalog_with(
+        monkeypatch,
+        **{
             "이미 고른 영화": film("Q1", "이미 고른 영화"),  # the user picked Q1
             "인생 영화": film("Q9", "인생 영화"),  # same title as a picked film
             "컨택트": film("Q2", "컨택트"),
             "Arrival": film("Q2", "컨택트"),  # the same film suggested twice
-        }
-        return [found.get(candidate.titles[0]) for candidate in candidates]
-
-    monkeypatch.setattr(WikidataMovieProvider, "verify", fake_verify)
-    result = verify(
-        settings, draft("이미 고른 영화", "인생 영화", "컨택트", "Arrival", "지어낸 영화")
+        },
     )
-    assert [item.display_title for item in result.items] == ["컨택트"]
-    assert result.items[0].creator == "카탈로그의 감독"
-    assert result.items[0].release_year == 2016
+    suggestions = draft("이미 고른 영화", "인생 영화", "컨택트", "Arrival", "지어낸 영화")
+    result, _ = recommend(settings, monkeypatch, suggestions)
+    assert shown(result) == ["컨택트"]
+    assert (result.items[0].creator, result.items[0].release_year) == ("카탈로그의 감독", 2016)
     assert result.complete is False
+
+
+def test_three_confirmed_films_need_no_second_request(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    films = {title: film(f"Q{n}", title) for n, title in enumerate(("가", "나", "다", "라"), 20)}
+    catalog_with(monkeypatch, **films)
+    result, sent = recommend(settings, monkeypatch, draft("지어낸 영화", *films))
+    assert (shown(result), result.complete, result.message) == (["가", "나", "다"], True, None)
+    assert len(sent) == 1
+
+
+def test_claude_is_told_which_suggestions_to_replace(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog_with(
+        monkeypatch, 컨택트=film("Q2", "컨택트"), 패터슨=film("Q3", "패터슨"), 가=film("Q4", "가")
+    )
+    result, sent = recommend(
+        settings, monkeypatch, draft("컨택트", "지어낸 영화"), draft("컨택트", "패터슨", "가")
+    )
+    assert (shown(result), result.complete) == (["컨택트", "패터슨", "가"], True)
+    first, second = (request["messages"][0]["content"] for request in sent)
+    assert "지어낸 영화" not in first
+    assert second.startswith(first) and "컨택트" in second and "지어낸 영화" in second
+
+
+@pytest.mark.parametrize(
+    ("picked", "origin", "is_shown"),
+    [("korea", "global", False), ("korea", "korea", True), ("korea global", "global", True)],
+)
+def test_korean_picks_are_followed_by_korean_suggestions(
+    picked: str,
+    origin: str,
+    is_shown: bool,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    catalog_with(monkeypatch, 컨택트=film("Q2", "컨택트"))
+    result, _ = recommend(settings, monkeypatch, draft("컨택트", picked=picked, origin=origin))
+    assert shown(result) == (["컨택트"] if is_shown else [])
+
+
+def test_what_was_confirmed_is_shown_when_nothing_better_comes(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog_with(monkeypatch, 컨택트=film("Q2", "컨택트"))
+    for later in (answer_that_was_cut_off(), httpx2.Response(500), draft("지어낸 영화")):
+        result, _ = recommend(settings, monkeypatch, draft("컨택트"), later)
+        assert (shown(result), result.complete, result.retryable) == (["컨택트"], False, True)
+
+
+def test_the_time_limit_covers_the_catalog_as_well(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page gives up after a while. What was confirmed by then has to reach it."""
+    answers = iter([[film("Q2", "컨택트")], None])
+
+    async def verify(_: object, __: object) -> list[CatalogItem | None]:
+        if (answer := next(answers)) is None:
+            await asyncio.sleep(5)
+        return answer or []
+
+    monkeypatch.setattr(WikidataMovieProvider, "verify", verify)
+    monkeypatch.setattr(claude, "TIMEOUT_SECONDS", 0.5)
+    result, sent = recommend(settings, monkeypatch, draft("컨택트"))
+    assert (shown(result), len(sent)) == (["컨택트"], 2)
 
 
 def test_recommendations_are_not_shown_when_they_cannot_be_checked(
@@ -545,6 +623,6 @@ def test_recommendations_are_not_shown_when_they_cannot_be_checked(
         raise CatalogProviderUnavailableError
 
     monkeypatch.setattr(WikidataMovieProvider, "verify", broken_verify)
-    result = verify(settings, draft("컨택트"))
-    assert result.items == []
-    assert result.retryable is True
+    result, sent = recommend(settings, monkeypatch, draft("컨택트"))
+    assert (result.items, result.retryable, len(sent)) == ([], True, 1)
+    assert "확인하지 못했어요" in (result.message or "")

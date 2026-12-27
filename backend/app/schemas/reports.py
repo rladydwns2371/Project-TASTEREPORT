@@ -166,15 +166,32 @@ class RecommendationCandidate(BaseModel):
     # without the director and the year two films with the same title cannot be told apart.
     creator: str | None = Field(max_length=120)
     release_year: int | None = Field(ge=1800, le=2200)
-    origin: Literal["korea", "global"]
     genre: str = Field(min_length=1, max_length=50)
     reason: str = Field(min_length=5, max_length=80)
+    # Last on purpose. Claude may close a list after one item when its items end with a long text:
+    # platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+    origin: Literal["korea", "global"]
+
+
+class PickedOrigin(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    origin: Literal["korea", "global"]
 
 
 class RecommendationDraft(BaseModel):
-    input_market: Literal["korea", "global", "mixed"]
-    # A short list is no parsing error. It is asked for once more, or shown as a partial result.
+    # Claude goes through the picks one by one, and the server draws the conclusion. Asked for the
+    # conclusion alone, Haiku took a list of Korean artists with English names for a mixed one.
+    picked: list[PickedOrigin]
+    # A short list is no parsing error. More are asked for when too few of them can be confirmed.
     candidates: list[RecommendationCandidate] = Field(max_length=6)
+
+    @property
+    def in_market(self) -> list[RecommendationCandidate]:
+        """Whoever picked only Korean works, or none at all, gets suggestions of the same kind."""
+        origins = {item.origin for item in self.picked}
+        if len(origins) != 1:
+            return self.candidates
+        return [item for item in self.candidates if item.origin in origins]
 
 
 class VerifiedRecommendation(RecommendationCandidate):
