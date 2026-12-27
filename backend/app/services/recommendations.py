@@ -5,6 +5,7 @@ so it names films and they are looked up. Of the songs it named we found fewer t
 know artists, so it names those, and then chooses from the songs that Apple has of them.
 """
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
@@ -71,17 +72,17 @@ async def suggest_films(
             ]
         )
         picked_ids = {content.provider_id for content in picked}
-        seen = {normalize_title(content.title) for content in picked}
+        seen = _series(*(content.title for content in picked))
         for item in confirmed:
-            seen |= _names(item.display_title, item.title)
+            seen |= _series(item.display_title, item.title)
         known = len(confirmed)
         for film, match in zip(films, matches, strict=True):
             if match is None or match.provider_id in picked_ids:
                 continue
-            names = _names(match.title, match.original_title)
-            if names & seen:
+            series = _series(match.title, match.original_title)
+            if series & seen:
                 continue
-            seen |= names
+            seen |= series
             confirmed.append(_to_recommendation(match, film, film.origin))
         found = sum(match is not None for match in matches)
         note(
@@ -153,6 +154,18 @@ def _names(*titles: str | None) -> set[str]:
     return {key for title in titles if title and (key := normalize_title(title))}
 
 
+def _series(*titles: str | None) -> set[str]:
+    """`범죄도시 4` is a 범죄도시, and both `어벤져스: 엔드게임` and `어벤져스: 인피니티 워` are 어벤져스.
+    Whoever picked one of them has most likely seen the others."""
+    return _names(
+        *(
+            re.sub(r"\s*\d+$", "", title.partition(":")[0].rstrip()) or title
+            for title in titles
+            if title
+        )
+    )
+
+
 def _market(picked: Sequence[AnswerContent]) -> Origin | None:
     """Whoever picked only Korean films, or none at all, gets suggestions of the same kind."""
     films = [get_film_index().get(content.provider_id) for content in picked]
@@ -170,9 +183,12 @@ def _film_rules(picked: Sequence[AnswerContent], market: Origin | None) -> str:
         "global": "고른 영화가 모두 해외 영화이니, 추천도 모두 해외 영화(origin은 global)로 고릅니다.",
         None: "한국 영화와 해외 영화를 섞어 고릅니다.",
     }
-    titles = ", ".join(dict.fromkeys(content.title for content in picked))
-    leave_out = f"이미 고른 영화이니 다섯 편에 넣지 않습니다: {titles}\n" if titles else ""
-    return f"\n\n{leave_out}{mix[market]}"
+    lines = ["넣지 않는 영화:"]
+    if titles := ", ".join(dict.fromkeys(content.title for content in picked)):
+        lines.append(f"- 이미 고른 영화: {titles}")
+        lines.append("- 고른 영화와 같은 시리즈나 같은 세계관의 다른 영화")
+    lines.append("- 이미 봤을 영화: 천만 관객을 넘긴 한국 영화, 아카데미 작품상을 받은 영화")
+    return "\n".join(["\n", *lines, mix[market]])
 
 
 def _ask_for_others(
@@ -183,8 +199,8 @@ def _ask_for_others(
         return ""
     titles = ", ".join(film.display_title for film in suggested)
     return (
-        f"\n앞서 적은 영화 가운데 {len(confirmed)}편만 쓸 수 있었습니다. 다음도 빼고, 실제로 있다고 "
-        f"확신하는 다른 영화로 다섯 편을 새로 적습니다: {titles}"
+        f"\n앞서 적은 영화 가운데 {len(confirmed)}편만 쓸 수 있었습니다. 이 영화들도 빼고, 실제로 "
+        f"있다고 확신하는 다른 영화로 다섯 편을 새로 적습니다: {titles}"
     )
 
 

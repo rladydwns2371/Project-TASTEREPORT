@@ -238,7 +238,7 @@ def test_claude_is_told_which_films_to_leave_out(
     )
     assert (shown(result), result.complete) == (["컨택트", "패터슨", "가"], True)
     first, second = asked_of(sent)
-    assert "넣지 않습니다: 인생 영화\n" in first and "지어낸 영화" not in first
+    assert "- 이미 고른 영화: 인생 영화\n" in first and "지어낸 영화" not in first
     assert second.startswith(first) and "컨택트" in second and "지어낸 영화" in second
 
 
@@ -269,6 +269,29 @@ def test_korean_films_are_followed_by_korean_films(
     request = AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
     result, _ = recommend(settings, monkeypatch, films("컨택트", origin=origin), to=request)
     assert shown(result) == (["컨택트"] if is_shown else [])
+
+
+@pytest.mark.parametrize(
+    ("picked", "named", "is_shown"),
+    [
+        ("어벤져스: 엔드게임", "어벤져스: 인피니티 워", False),
+        ("범죄도시 4", "범죄도시", False),
+        ("아이언맨", "아이언맨 3", False),
+        ("1917", "1987", True),  # a title that is only a number has no other part
+        ("괴물", "마더", True),
+    ],
+)
+def test_other_parts_of_a_picked_film_are_not_offered(
+    picked: str, named: str, is_shown: bool, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    film_catalog(monkeypatch, **{named: film("Q2", named)})
+    answers = movie_answers()
+    answers[1]["contents"] = [
+        {"provider": "wikidata", "provider_id": "Q1", "item_type": "movie", "title": picked}
+    ]
+    request = AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
+    result, _ = recommend(settings, monkeypatch, films(named), to=request)
+    assert shown(result) == ([named] if is_shown else [])
 
 
 def test_what_was_confirmed_is_shown_when_nothing_better_comes(
