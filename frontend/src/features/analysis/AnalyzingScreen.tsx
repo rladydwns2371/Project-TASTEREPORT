@@ -96,8 +96,8 @@ function Running({ theme, startedAt }: { theme: Theme; startedAt: number | null 
             <i />
           </div>
           <p className={styles.hint}>
-            보통 4~7초, 길어도 12초면 카드가 나와요. 추천 {theme.id === 'movie' ? '영화' : '노래'}는 카드 다음에
-            도착해요.
+            카드는 다 되는 대로 열려요. 길어도 {ANALYSIS_LIMIT_MS / 1000}초예요. 추천{' '}
+            {theme.id === 'movie' ? '영화' : '노래'}는 카드 다음에 도착해요.
           </p>
           <button className="text-button" onClick={() => backToAnswers(theme)} type="button">
             멈추고 답변으로 돌아가기

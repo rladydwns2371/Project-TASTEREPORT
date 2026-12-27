@@ -1,11 +1,19 @@
 import asyncio
+import json
+from pathlib import Path
+from typing import Any
 
+import httpx2  # the HTTP library of the Anthropic SDK
 import pytest
+from anthropic import AsyncAnthropic
 from fastapi.testclient import TestClient
 
 from app.api.routes.reports import get_analysis_provider
 from app.core.config import Settings
 from app.main import app
+from app.prompts.movie import MOVIE_PROMPT
+from app.prompts.music import MUSIC_PROMPT
+from app.providers import claude
 from app.providers.ai_errors import (
     AnalysisInvalidOutputError,
     AnalysisNotConfiguredError,
@@ -16,14 +24,19 @@ from app.providers.errors import CatalogProviderUnavailableError
 from app.providers.wikidata import WikidataMovieProvider
 from app.schemas.catalog import CatalogItem
 from app.schemas.reports import (
+    MOVIE_ROLES,
+    MUSIC_ROLES,
     AnalyzeRequest,
     MovieCard,
     MovieCardReport,
     MusicCard,
+    RecommendationCandidate,
     RecommendationDraft,
     RecommendationResponse,
     ReportAnswer,
+    ReportResponse,
 )
+from app.services.fallback_report import MOVIE_AXES, MUSIC_AXES
 from app.services.report_analysis import build_analysis_payload, to_report
 
 client = TestClient(app)
@@ -66,12 +79,12 @@ def movie_answers() -> list[dict[str, object]]:
     ]
 
 
-def movie_report() -> MovieCardReport:
-    return MovieCardReport.model_validate(
+def movie_card() -> MovieCard:
+    """A card as Claude writes it, before the server adds its part."""
+    return MovieCard.model_validate(
         {
             "theme": "movie",
             "score": 82,
-            "grade": "A",
             "character": {
                 "name": "엔딩 수집가",
                 "emoji": "🎞️",
@@ -99,15 +112,16 @@ def movie_report() -> MovieCardReport:
 
 
 class FakeAnalysisProvider:
-    async def analyze(self, request: AnalyzeRequest) -> MovieCardReport:
+    async def analyze(self, request: AnalyzeRequest) -> ReportResponse:
         assert request.theme == "movie"
-        return movie_report()
+        return to_report(request, movie_card())
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
         return RecommendationResponse(
             items=[
                 {
                     "title": "추천 영화",
+                    "creator": None,
                     "release_year": 2024,
                     "reason": "인생 영화의 여운과 연결돼요.",
                     "origin": "korea",
@@ -226,20 +240,141 @@ def movie_request() -> AnalyzeRequest:
 def test_provenance_is_set_by_the_server_and_hidden_from_the_model() -> None:
     for card_type in (MovieCard, MusicCard):
         assert not {"generated_by", "fallback_reason"} & set(card_type.model_fields)
-    report = to_report(movie_request(), movie_report())
+    report = to_report(movie_request(), movie_card())
     assert report.generated_by == "claude"
     assert report.fallback_reason is None
 
 
+def test_numbers_that_follow_from_others_are_worked_out_by_the_server() -> None:
+    """The model once wrote a word as the grade, and two shares that miss 100 cost the card."""
+    assert "grade" not in MovieCard.model_fields
+    assert "egen_percent" not in MusicCard.model_fields
+
+    movie = to_report(movie_request(), movie_card())
+    assert (movie.score, movie.grade) == (82, "A+")
+
+    answers = [
+        {"question_id": question_id, "role": role, "options": ["답"]}
+        for question_id, role in MUSIC_ROLES.items()
+    ]
+    card = movie_card().model_dump(exclude={"theme", "score", "palette_id"})
+    for item, question_id in zip(card["evidence"], MUSIC_ROLES, strict=False):
+        item["question_id"] = question_id
+    music = to_report(
+        AnalyzeRequest.model_validate({"theme": "music", "answers": answers}),
+        MusicCard.model_validate(
+            card
+            | {
+                "rarity_percent": 12,
+                "taste_age": 27,
+                "taste_age_label": "컬러링을 고르던 나이",
+                "teto_percent": 22,
+                "energy_reason": "퇴근곡이 가장 조용한 곡이에요.",
+                "palette_id": "silver_wave",
+            }
+        ),
+    )
+    assert (music.teto_percent, music.egen_percent) == (22, 78)
+
+
+def stand_in_for_claude(monkeypatch: pytest.MonkeyPatch, answer: httpx2.Response) -> list[Any]:
+    """Let the real SDK send its request to `answer`, and return what it sent."""
+    sent: list[Any] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        waits = request.extensions["timeout"]["read"]
+        sent.append(json.loads(request.content) | {"waits_seconds": waits})
+        return answer
+
+    def client(**options: Any) -> AsyncAnthropic:
+        transport = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+        return AsyncAnthropic(**options, http_client=transport)
+
+    monkeypatch.setattr(claude, "AsyncAnthropic", client)
+    return sent
+
+
+def answer_with_a_card() -> httpx2.Response:
+    message = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-haiku-5-5",
+        "content": [{"type": "text", "text": movie_card().model_dump_json()}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }
+    return httpx2.Response(200, json=message)
+
+
+def test_a_card_from_claude_becomes_the_report(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent = stand_in_for_claude(monkeypatch, answer_with_a_card())
+    report = asyncio.run(ClaudeAnalysisProvider(settings).analyze(movie_request()))
+    assert (report.generated_by, report.character.name, report.grade) == (
+        "claude",
+        "엔딩 수집가",
+        "A+",
+    )
+    # The model writes in this order: what it read, what it found, and only then the name.
+    fields = list(sent[0]["output_config"]["format"]["schema"]["properties"])
+    assert fields.index("evidence") < fields.index("highlight") < fields.index("character")
+
+
+def test_limits_registered_for_the_earlier_card_do_not_cut_this_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first deployment guide registered both, so a server or an old .env may still hold them."""
+    earlier = {"ANALYSIS_MAX_TOKENS": "1200", "ANALYSIS_TIMEOUT_SECONDS": "12"}
+    for name, value in earlier.items():
+        monkeypatch.setenv(name, value)
+    env_file = tmp_path / ".env"
+    lines = [f"{name}={value}" for name, value in earlier.items()]
+    env_file.write_text("\n".join(["ANTHROPIC_API_KEY=test-key", *lines]), encoding="utf-8")
+    sent = stand_in_for_claude(monkeypatch, answer_with_a_card())
+    asyncio.run(ClaudeAnalysisProvider(Settings(_env_file=env_file)).analyze(movie_request()))
+    assert (sent[0]["max_tokens"], sent[0]["waits_seconds"]) == (3000, 25.0)
+
+
+def test_a_rejected_key_is_reported_like_a_missing_one(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    error = {"type": "error", "error": {"type": "authentication_error", "message": "invalid key"}}
+    stand_in_for_claude(monkeypatch, httpx2.Response(401, json=error))
+    provider = ClaudeAnalysisProvider(settings)
+    for request in (provider.analyze, provider.recommend):
+        with pytest.raises(AnalysisNotConfiguredError):
+            asyncio.run(request(movie_request()))
+
+
+def test_the_prompts_explain_every_question_and_name_the_axes_like_the_rule_card() -> None:
+    for prompt, roles, axes in (
+        (MOVIE_PROMPT, MOVIE_ROLES, MOVIE_AXES),
+        (MUSIC_PROMPT, MUSIC_ROLES, MUSIC_AXES),
+    ):
+        assert [question_id for question_id in roles if f"{question_id}:" not in prompt] == []
+        assert ", ".join(f"{axis.left}↔{axis.right}" for axis in axes) in prompt
+
+
+def test_the_model_cannot_leave_out_what_tells_two_films_apart() -> None:
+    """A field with a default is optional in the schema, and the model may skip it."""
+    assert "candidates" in RecommendationDraft.model_json_schema()["required"]
+    assert set(RecommendationCandidate.model_json_schema()["required"]) == set(
+        RecommendationCandidate.model_fields
+    )
+
+
 def test_card_citing_an_unknown_question_is_rejected() -> None:
-    card = movie_report()
+    card = movie_card()
     card.evidence[0].question_id = "movie_made_up"
     with pytest.raises(AnalysisInvalidOutputError):
         to_report(movie_request(), card)
 
 
 def test_card_citing_a_skipped_question_is_rejected() -> None:
-    card = movie_report()
+    card = movie_card()
     card.evidence[0].question_id = "movie_outside_taste"
     with pytest.raises(AnalysisInvalidOutputError):
         to_report(movie_request(), card)

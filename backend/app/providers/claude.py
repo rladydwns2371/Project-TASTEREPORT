@@ -41,17 +41,23 @@ from app.services.report_analysis import build_analysis_payload, to_report
 
 logger = logging.getLogger(__name__)
 
+# These follow from the length of the text the prompts ask for, so they are not settings. Thinking
+# counts as well. An answer that is cut off is lost, and unused tokens cost nothing.
+MAX_TOKENS = 3000
+# The screen promises the same wait: ANALYSIS_LIMIT_MS in frontend/src/session/analysis.ts.
+TIMEOUT_SECONDS = 25.0
+
 
 class ClaudeAnalysisProvider:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    def _client(self, timeout_seconds: float | None = None) -> AsyncAnthropic:
+    def _client(self) -> AsyncAnthropic:
         if not self.settings.anthropic_api_key:
             raise AnalysisNotConfiguredError
         return AsyncAnthropic(
             api_key=self.settings.anthropic_api_key,
-            timeout=timeout_seconds or self.settings.analysis_timeout_seconds,
+            timeout=TIMEOUT_SECONDS,
             max_retries=self.settings.analysis_max_retries,
         )
 
@@ -63,7 +69,7 @@ class ClaudeAnalysisProvider:
         try:
             response = await client.messages.parse(
                 model=self.settings.anthropic_model,
-                max_tokens=self.settings.analysis_max_tokens,
+                max_tokens=MAX_TOKENS,
                 output_config={"effort": self.settings.analysis_effort},
                 system=f"{COMMON_SYSTEM_PROMPT}\n\n{theme_prompt}",
                 messages=[{"role": "user", "content": build_analysis_payload(request)}],
@@ -110,7 +116,7 @@ class ClaudeAnalysisProvider:
             await client.close()
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
-        client = self._client(timeout_seconds=25.0)
+        client = self._client()
         started_at = time.perf_counter()
         stage = "generation"
         try:
@@ -121,13 +127,13 @@ class ClaudeAnalysisProvider:
                 correction = (
                     "\n이전 후보가 다음 규칙을 어겼습니다: "
                     + ", ".join(issues)
-                    + ". 중복 없이 실제 콘텐츠 후보 5개를 국가 비율과 표시 제목 규칙에 맞춰 다시 작성하세요."
+                    + ". 실제로 있는 작품으로 중복 없이 후보 5개를 다시 작성하세요."
                     if issues
                     else ""
                 )
                 response = await client.messages.parse(
                     model=self.settings.anthropic_model,
-                    max_tokens=max(2500, self.settings.analysis_max_tokens),
+                    max_tokens=MAX_TOKENS,
                     output_config={"effort": self.settings.analysis_effort},
                     system=RECOMMENDATION_PROMPT,
                     messages=[{"role": "user", "content": f"{payload}{correction}"}],

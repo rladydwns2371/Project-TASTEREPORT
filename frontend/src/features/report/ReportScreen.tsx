@@ -111,7 +111,7 @@ function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
 
 const FALLBACK_REASONS: Record<FallbackReason, string> = {
   not_configured: 'AI가 연결되지 않아서',
-  timeout: 'AI 답이 12초 안에 오지 않아서',
+  timeout: 'AI 답이 제때 오지 않아서',
   rate_limited: 'AI 요청이 몰려서',
   unavailable: 'AI에 연결하지 못해서',
   invalid_output: 'AI 답을 카드로 옮기지 못해서',

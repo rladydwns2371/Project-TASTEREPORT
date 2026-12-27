@@ -401,7 +401,7 @@ def _movie_report(answers: Mapping[str, ReportAnswer], reason: FallbackReason) -
         generated_by="fallback",
         fallback_reason=reason,
         score=score,
-        grade=_grade(score),
+        grade=grade_for(score),
         character=_character(archetype, genre_label),
         one_liner=_one_liner(favorite, archetype.phrase),
         axes=_axes(MOVIE_AXES, scores),
@@ -576,7 +576,7 @@ def _clarity(scores: Scores, answered: int) -> int:
     return _clamp(50 + answered * 2.2 + spread * 0.7, 60, 96)
 
 
-def _grade(score: int) -> str:
+def grade_for(score: int) -> str:
     for minimum, grade in ((90, "S"), (82, "A+"), (74, "A"), (66, "B+")):
         if score >= minimum:
             return grade

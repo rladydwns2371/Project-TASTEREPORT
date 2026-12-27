@@ -10,8 +10,9 @@ export type Analysis =
   | { status: 'failed'; message: string }
 
 /** The server gives Claude this long before it answers with the rule-based card. */
-export const ANALYSIS_LIMIT_MS = 12_000
-const REQUEST_LIMIT_MS = 20_000
+export const ANALYSIS_LIMIT_MS = 25_000
+/** Longer than that, so a server that just woke up can still send its card. */
+const REQUEST_LIMIT_MS = 35_000
 /** The rule-based card can be back in milliseconds. A screen that only flashes is unsettling. */
 const MIN_STAGE_MS = 1_600
 

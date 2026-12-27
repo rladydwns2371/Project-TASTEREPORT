@@ -98,7 +98,7 @@ describe('startAnalysis', () => {
 
   it('gives up after a while instead of waiting forever', async () => {
     const done = analysis.startAnalysis('movie')
-    await vi.advanceTimersByTimeAsync(20_000)
+    await vi.advanceTimersByTimeAsync(35_000)
     expect(await done).toBe(false)
     expect(analysis.getAnalysis('movie')).toMatchObject({ status: 'failed' })
   })

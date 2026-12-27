@@ -9,6 +9,7 @@ from app.schemas.reports import (
     MusicCardReport,
     ReportResponse,
 )
+from app.services.fallback_report import grade_for
 
 
 def build_analysis_payload(request: AnalyzeRequest) -> str:
@@ -22,7 +23,7 @@ def build_analysis_payload(request: AnalyzeRequest) -> str:
 
 
 def to_report(request: AnalyzeRequest, card: MovieCard | MusicCard) -> ReportResponse:
-    """Check the model's card against the request, then add provenance on the server side."""
+    """Check the model's card against the request, then add what the server knows by itself."""
     if card.theme != request.theme:
         raise AnalysisInvalidOutputError("theme mismatch")
 
@@ -30,6 +31,10 @@ def to_report(request: AnalyzeRequest, card: MovieCard | MusicCard) -> ReportRes
     if any(item.question_id not in answered for item in card.evidence):
         raise AnalysisInvalidOutputError("evidence without an answer")
 
-    values = card.model_dump(exclude={"generated_by", "fallback_reason"})
-    report_type = MovieCardReport if request.theme == "movie" else MusicCardReport
-    return report_type(**values, generated_by="claude")
+    if isinstance(card, MovieCard):
+        return MovieCardReport(
+            **card.model_dump(), grade=grade_for(card.score), generated_by="claude"
+        )
+    return MusicCardReport(
+        **card.model_dump(), egen_percent=100 - card.teto_percent, generated_by="claude"
+    )

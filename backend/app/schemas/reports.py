@@ -79,7 +79,7 @@ class AnalyzeRequest(BaseModel):
 
 class CardEvidence(BaseModel):
     question_id: str
-    observation: str = Field(min_length=3, max_length=90)
+    observation: str = Field(min_length=3, max_length=120)
 
 
 class CardAxis(BaseModel):
@@ -111,71 +111,70 @@ class ReportProvenance(BaseModel):
 
 
 class MovieCard(BaseModel):
+    """What Claude writes. It fills the fields from top to bottom, so the answers it builds on
+    come first, then the finding, and the name last. `MusicCard` follows the same order."""
+
     theme: Literal["movie"] = "movie"
-    score: int = Field(ge=0, le=100)
-    grade: str = Field(min_length=1, max_length=10)
-    character: CardCharacter
-    one_liner: str = Field(min_length=10, max_length=100)
-    axes: list[CardAxis] = Field(min_length=5, max_length=5)
-    highlight: str = Field(min_length=10, max_length=140)
     evidence: list[CardEvidence] = Field(min_length=2, max_length=2)
+    highlight: str = Field(min_length=10, max_length=140)
+    one_liner: str = Field(min_length=10, max_length=100)
+    character: CardCharacter
+    axes: list[CardAxis] = Field(min_length=5, max_length=5)
+    score: int = Field(ge=0, le=100)
     representative_title: str = Field(min_length=1, max_length=200)
     palette_id: Literal["electric_blue", "coral_night", "lime_cinema", "violet_dusk"]
 
 
 class MusicCard(BaseModel):
     theme: Literal["music"] = "music"
-    character: CardCharacter
-    one_liner: str = Field(min_length=10, max_length=100)
-    rarity_percent: int = Field(ge=1, le=50)
-    axes: list[CardAxis] = Field(min_length=5, max_length=5)
-    highlight: str = Field(min_length=10, max_length=140)
     evidence: list[CardEvidence] = Field(min_length=2, max_length=2)
-    representative_title: str = Field(min_length=1, max_length=200)
-    palette_id: Literal["midnight_violet", "neon_lime", "sunset_pop", "silver_wave"]
+    highlight: str = Field(min_length=10, max_length=140)
+    one_liner: str = Field(min_length=10, max_length=100)
+    character: CardCharacter
+    axes: list[CardAxis] = Field(min_length=5, max_length=5)
+    rarity_percent: int = Field(ge=1, le=50)
     taste_age: int = Field(ge=10, le=70)
     taste_age_label: str = Field(min_length=3, max_length=50)
     teto_percent: int = Field(ge=0, le=100)
-    egen_percent: int = Field(ge=0, le=100)
     energy_reason: str = Field(min_length=5, max_length=100)
+    representative_title: str = Field(min_length=1, max_length=200)
+    palette_id: Literal["midnight_violet", "neon_lime", "sunset_pop", "silver_wave"]
+
+
+class MovieCardReport(MovieCard, ReportProvenance):
+    """Movie card as returned by the API. The server works out the grade from the score."""
+
+    grade: str = Field(min_length=1, max_length=10)
+
+
+class MusicCardReport(MusicCard, ReportProvenance):
+    """Music card as returned by the API. The server fills the other half of the energy."""
+
+    egen_percent: int = Field(ge=0, le=100)
 
     @model_validator(mode="after")
-    def validate_energy_balance(self) -> "MusicCard":
+    def validate_energy_balance(self) -> "MusicCardReport":
         if self.teto_percent + self.egen_percent != 100:
             raise ValueError("teto_percent and egen_percent must total 100")
         return self
 
 
-class MovieCardReport(MovieCard, ReportProvenance):
-    """Movie card as returned by the API."""
-
-
-class MusicCardReport(MusicCard, ReportProvenance):
-    """Music card as returned by the API."""
-
-
 class RecommendationCandidate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    creator: str | None = Field(default=None, max_length=120)
-    release_year: int | None = Field(default=None, ge=1800, le=2200)
-    reason: str = Field(min_length=5, max_length=80)
+    display_title: str = Field(min_length=1, max_length=120)
+    # Required, though they can be null: the model may skip a field that has a default, and
+    # without the director and the year two films with the same title cannot be told apart.
+    creator: str | None = Field(max_length=120)
+    release_year: int | None = Field(ge=1800, le=2200)
     origin: Literal["korea", "global"]
     genre: str = Field(min_length=1, max_length=50)
-    display_title: str = Field(
-        min_length=1,
-        max_length=120,
-        description=(
-            "카드 표시 제목. 국내 음악의 외국어 제목은 필요할 때만 자연스러운 한국어 뜻, "
-            "해외 음악은 title과 완전히 동일, 영화는 공식 한국 개봉명"
-        ),
-    )
+    reason: str = Field(min_length=5, max_length=80)
 
 
 class RecommendationDraft(BaseModel):
     input_market: Literal["korea", "global", "mixed"]
-    # 후보 개수 부족은 전체 JSON 파싱 실패가 아니라 보정/부분 결과 조건이다.
-    # 항목 자체의 필드는 엄격하게 유지하고 최종 응답은 검증된 상위 3개만 쓴다.
-    candidates: list[RecommendationCandidate] = Field(default_factory=list, max_length=6)
+    # A short list is no parsing error. It is asked for once more, or shown as a partial result.
+    candidates: list[RecommendationCandidate] = Field(max_length=6)
 
 
 class VerifiedRecommendation(RecommendationCandidate):

@@ -14,14 +14,14 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-haiku-5-5"
     analysis_effort: str = "low"
-    analysis_max_tokens: int = 1200
-    analysis_timeout_seconds: float = 12.0
     analysis_max_retries: int = 0
     wikimedia_user_agent: str = "TasteReport/0.1 (local-development)"
     catalog_timeout_seconds: float = 8.0
     catalog_max_retries: int = 1
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # An .env from an older example may name settings that are gone. Without "ignore" it stops the
+    # server from starting.
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
     def allowed_origins(self) -> list[str]:
