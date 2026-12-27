@@ -1,0 +1,156 @@
+.status {
+  margin: -8px 0 16px;
+  color: var(--ink-soft);
+}
+
+.list {
+  display: grid;
+  gap: 14px;
+}
+
+.pick,
+.waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(14px, 3vw, 22px);
+  padding: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  background: var(--cream);
+}
+
+.pick {
+  animation: arrive 0.5s var(--ease-out) backwards;
+}
+
+.pick:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.pick:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.poster {
+  width: clamp(88px, 22vw, 116px);
+  border-radius: 8px;
+}
+
+.square {
+  width: clamp(96px, 26vw, 132px);
+  border-radius: 10px;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  align-self: center;
+}
+
+.text h3 {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 1.15rem + 0.7vw, 1.6rem);
+  line-height: 1.25;
+}
+
+.facts {
+  margin: 3px 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.91rem;
+  line-height: 1.45;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-top: 4px;
+}
+
+.links a {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-underline-offset: 4px;
+}
+
+.links small,
+.links small a {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.waiting {
+  border-color: var(--line);
+}
+
+.waiting > span:first-child {
+  aspect-ratio: 5 / 7;
+  background: var(--line);
+}
+
+.waiting > .square {
+  aspect-ratio: 1;
+}
+
+.bars {
+  display: grid;
+  flex: 1;
+  align-self: center;
+  gap: 12px;
+}
+
+.bars i {
+  width: 88%;
+  height: 13px;
+  border-radius: 7px;
+  background: linear-gradient(100deg, var(--line) 35%, var(--cream) 50%, var(--line) 65%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.bars i:first-child {
+  width: 46%;
+  height: 21px;
+}
+
+.bars i:last-child {
+  width: 64%;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 14px 14px 20px;
+  border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+  border-radius: 18px;
+}
+
+.message p {
+  flex: 1 1 220px;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}

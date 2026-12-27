@@ -1,0 +1,240 @@
+.page {
+  position: relative;
+  overflow-x: clip;
+}
+
+/* The colour runs behind the top bar and the hero, and ends under the first sheet. */
+.band {
+  background: var(--tone);
+}
+
+.edit {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: var(--tone-text);
+  font-size: 0.94rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.edit:hover {
+  background: color-mix(in srgb, var(--tone-text) 16%, transparent);
+}
+
+.layout {
+  display: grid;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.hero {
+  position: relative;
+  padding: clamp(8px, 2vh, 24px) 0 88px;
+  color: var(--tone-text);
+}
+
+/* Paints the band to both edges of the window without leaving the column. */
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  background: var(--tone);
+  content: '';
+  inset: -1px -100vw 0;
+}
+
+.character {
+  width: clamp(116px, 30vw, 176px);
+  height: auto;
+  margin: 0 0 14px -8px;
+  filter: drop-shadow(6px 7px 0 color-mix(in srgb, var(--ink) 34%, transparent));
+  animation: drop 0.7s var(--ease-pop) backwards;
+}
+
+.theme {
+  font-size: 1.06rem;
+  font-weight: 600;
+  animation: rise 0.5s 0.12s var(--ease-out) backwards;
+}
+
+.hero h1 {
+  max-width: 12em;
+  margin-top: 4px;
+  color: var(--tone-accent);
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 1.5rem + 5vw, 4.9rem);
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  animation: rise 0.5s 0.18s var(--ease-out) backwards;
+}
+
+.tagline {
+  max-width: 34em;
+  margin-top: 16px;
+  font-size: clamp(1.06rem, 1rem + 0.4vw, 1.25rem);
+  animation: rise 0.5s 0.24s var(--ease-out) backwards;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  animation: rise 0.5s 0.3s var(--ease-out) backwards;
+}
+
+.keywords li {
+  padding: 5px 14px;
+  border-radius: 20px;
+  background: var(--tone-accent);
+  color: var(--tone-on-accent);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.body {
+  position: relative;
+  min-width: 0;
+  margin-top: -52px;
+}
+
+.section {
+  margin-top: clamp(44px, 7vw, 68px);
+}
+
+.section h2 {
+  margin-bottom: 18px;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 1.3rem + 1vw, 2.05rem);
+  line-height: 1.25;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+  padding: 12px 14px 12px 20px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: var(--accent-soft);
+}
+
+.notice p {
+  flex: 1 1 240px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.notice button {
+  min-height: 46px;
+  padding: 8px 16px;
+}
+
+.footer {
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+  margin-top: 56px;
+  padding-bottom: 56px;
+}
+
+.other {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 18px 24px;
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  background: var(--lavender);
+  text-decoration: none;
+  transition: transform 0.2s var(--ease-out);
+}
+
+.other[data-kind='movie'] {
+  background: var(--lime);
+}
+
+.other:hover {
+  transform: translateY(-3px);
+}
+
+.other > span {
+  display: grid;
+  flex: 1 1 200px;
+}
+
+.other strong {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.other small {
+  font-size: 0.93rem;
+}
+
+.other b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+}
+
+.disclaimer {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 0.89rem;
+}
+
+.disclaimer b {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+@media (max-width: 999px) {
+  .footer {
+    /* Room for the share buttons at the bottom of the screen */
+    padding-bottom: calc(118px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1000px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 316px;
+    column-gap: clamp(48px, 6vw, 88px);
+  }
+
+  .hero,
+  .body {
+    grid-column: 1;
+  }
+
+  .footer {
+    grid-column: 1 / -1;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-44px) rotate(-14deg);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}

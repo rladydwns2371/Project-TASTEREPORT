@@ -1,0 +1,120 @@
+import { ApiError, isAbort } from '../api/client'
+import { requestRecommendations, requestReport } from '../api/reports'
+import { createStore, useStore, type Store } from '../shared/store'
+import { THEMES, type Answers, type ThemeId } from '../themes'
+import { EMPTY_SESSION, savePicks, saveResult, sessions, type Picks } from './store'
+
+export type Analysis =
+  | { status: 'idle' }
+  | { status: 'running'; startedAt: number }
+  | { status: 'failed'; message: string }
+
+/** The server gives Claude this long before it answers with the rule-based card. */
+export const ANALYSIS_LIMIT_MS = 12_000
+const REQUEST_LIMIT_MS = 20_000
+/** The rule-based card can be back in milliseconds. A screen that only flashes is unsettling. */
+const MIN_STAGE_MS = 1_600
+
+const IDLE: Analysis = { status: 'idle' }
+const LOADING_PICKS: Picks = { status: 'loading', items: [], retryable: true }
+
+const analyses: Record<ThemeId, Store<Analysis>> = {
+  movie: createStore<Analysis>(IDLE),
+  music: createStore<Analysis>(IDLE),
+}
+const cardRequests: Partial<Record<ThemeId, AbortController>> = {}
+const picksRequests: Partial<Record<ThemeId, AbortController>> = {}
+
+export const useAnalysis = (themeId: ThemeId) => useStore(analyses[themeId])
+export const getAnalysis = (themeId: ThemeId) => analyses[themeId].get()
+
+/** Resolves to true when a new report is ready, false when it failed or was cancelled. */
+export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
+  cancelAnalysis(themeId)
+  const { answers } = sessions[themeId].get()
+  const card = new AbortController()
+  cardRequests[themeId] = card
+  analyses[themeId].set({ status: 'running', startedAt: Date.now() })
+  // Both requests start together, but only the card decides when the report opens.
+  const picks = requestPicks(themeId, answers)
+  const timer = window.setTimeout(
+    () => card.abort(new ApiError('TIMEOUT', '분석이 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.')),
+    REQUEST_LIMIT_MS,
+  )
+  try {
+    const [report] = await Promise.all([
+      requestReport(THEMES[themeId], answers, card.signal),
+      new Promise((resolve) => window.setTimeout(resolve, MIN_STAGE_MS)),
+    ])
+    if (card.signal.aborted) return false
+    saveResult(themeId, { report, answers, picks: LOADING_PICKS, createdAt: Date.now() })
+    void settlePicks(themeId, picks)
+    analyses[themeId].set(IDLE)
+    return true
+  } catch (error) {
+    picksRequests[themeId]?.abort()
+    if (cardRequests[themeId] !== card || isAbort(error)) return false
+    const message = error instanceof ApiError ? error.message : '분석 중에 문제가 생겼어요. 다시 시도해 주세요.'
+    analyses[themeId].set({ status: 'failed', message })
+    return false
+  } finally {
+    window.clearTimeout(timer)
+    if (cardRequests[themeId] === card) delete cardRequests[themeId]
+  }
+}
+
+export function cancelAnalysis(themeId: ThemeId) {
+  if (analyses[themeId].get().status === 'running') picksRequests[themeId]?.abort()
+  cardRequests[themeId]?.abort()
+  delete cardRequests[themeId]
+  analyses[themeId].set(IDLE)
+}
+
+/** Loads recommendations again, on request or when a reload interrupted them. */
+export function reloadPicks(themeId: ThemeId) {
+  const { result } = sessions[themeId].get()
+  if (!result) return
+  savePicks(themeId, LOADING_PICKS)
+  void settlePicks(themeId, requestPicks(themeId, result.answers))
+}
+
+export const isLoadingPicks = (themeId: ThemeId) => Boolean(picksRequests[themeId])
+
+export function resetTheme(themeId: ThemeId) {
+  cancelAnalysis(themeId)
+  picksRequests[themeId]?.abort()
+  sessions[themeId].set(EMPTY_SESSION)
+}
+
+type PicksRequest = { controller: AbortController; done: Promise<Picks | null> }
+
+function requestPicks(themeId: ThemeId, answers: Answers): PicksRequest {
+  picksRequests[themeId]?.abort()
+  const controller = new AbortController()
+  picksRequests[themeId] = controller
+  const done = requestRecommendations(THEMES[themeId], answers, controller.signal).then(
+    (result): Picks => ({
+      status: result.items.length || !result.message ? 'ready' : 'failed',
+      items: result.items,
+      message: result.complete ? undefined : result.message,
+      retryable: result.retryable,
+    }),
+    (error: unknown): Picks | null =>
+      isAbort(error)
+        ? null
+        : {
+            status: 'failed',
+            items: [],
+            message: '추천을 잠시 준비하지 못했어요. 다시 시도해 주세요.',
+            retryable: true,
+          },
+  )
+  return { controller, done }
+}
+
+async function settlePicks(themeId: ThemeId, { controller, done }: PicksRequest) {
+  const picks = await done
+  if (picksRequests[themeId] !== controller) return
+  delete picksRequests[themeId]
+  if (picks) savePicks(themeId, picks)
+}

@@ -7,19 +7,23 @@
     "dev": "vite --configLoader native",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build --configLoader native",
     "preview": "vite preview --configLoader native",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json --pretty false"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json --pretty false",
+    "test": "vitest run --configLoader native",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.0",
-    "vite": "^7.0.0",
-    "typescript": "^5.9.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/react": "^19.1.0",
-    "@types/react-dom": "^19.1.0"
+    "@types/react-dom": "^19.1.0",
+    "axe-core": "^4.14.1",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.25.0"
 }
-

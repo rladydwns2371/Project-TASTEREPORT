@@ -1,0 +1,264 @@
+.screen {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.main {
+  display: grid;
+  width: 100%;
+  max-width: 1120px;
+  flex: 1;
+  align-content: center;
+  align-items: center;
+  gap: clamp(28px, 5vw, 80px);
+  margin: 0 auto;
+  padding: 16px var(--gutter) 48px;
+}
+
+.status h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 1.3rem + 2.6vw, 3.1rem);
+  line-height: 1.2;
+}
+
+.lines {
+  display: grid;
+  min-height: 108px;
+  align-content: end;
+  gap: 6px;
+  margin: 18px 0 20px;
+}
+
+.lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.lines svg {
+  margin-top: 3px;
+}
+
+.lines .now {
+  color: var(--ink);
+  font-size: 1.06rem;
+  font-weight: 650;
+  animation: line 0.34s var(--ease-out);
+}
+
+.now i {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin: 8px 3px 0;
+  border-radius: 50%;
+  background: var(--accent-text);
+  animation: blink 0.9s ease-in-out infinite alternate;
+}
+
+.meter {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.meter i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transform: translateX(calc((var(--progress) - 1) * 100%));
+  transition: transform 0.6s linear;
+}
+
+.hint {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-size: 0.93rem;
+}
+
+.status button {
+  margin-top: 6px;
+}
+
+/* Movie */
+@property --turn {
+  inherits: false;
+  initial-value: 0;
+  syntax: '<number>';
+}
+
+.projector {
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 26px;
+  background: var(--ink);
+}
+
+.leader {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 100% 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 2px 100% no-repeat,
+    #e6e0cd;
+}
+
+.sweep {
+  --turn: var(--progress);
+
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(rgb(29 29 27 / 0.3) calc(var(--turn) * 360deg), transparent 0);
+  transition: --turn 0.6s linear;
+}
+
+.rings {
+  position: absolute;
+  width: 72%;
+  aspect-ratio: 1;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.rings::after {
+  position: absolute;
+  border: 3px solid var(--ink);
+  border-radius: inherit;
+  content: '';
+  inset: 12px;
+}
+
+.poster {
+  width: 34%;
+  box-shadow: 0 10px 28px rgb(29 29 27 / 0.35);
+  animation: cut 0.3s var(--ease-out);
+}
+
+/* Music */
+.turntable {
+  position: relative;
+  width: min(86%, 440px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.record {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from 20deg,
+      rgb(255 255 255 / 0.16),
+      transparent 12% 38%,
+      rgb(255 255 255 / 0.12) 50%,
+      transparent 62% 88%,
+      rgb(255 255 255 / 0.16)
+    ),
+    repeating-radial-gradient(#1d1d1b 0 3px, #2f2e2b 3px 5px);
+  animation: spin 3.4s linear infinite;
+}
+
+.label {
+  width: 40%;
+  border: 6px solid var(--accent);
+  border-radius: 50%;
+}
+
+.arm {
+  position: absolute;
+  top: -5%;
+  right: -9%;
+  width: 21%;
+  transform: rotate(calc(9deg + var(--progress) * 17deg));
+  transform-origin: 50% 12%;
+  transition: transform 0.6s linear;
+}
+
+/* Something went wrong */
+.failed {
+  display: grid;
+  max-width: 520px;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) 80px;
+  text-align: center;
+}
+
+.failed h1 {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+}
+
+.failed p + p {
+  color: var(--ink-soft);
+}
+
+.failedActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 899px) {
+  .projector {
+    max-width: 360px;
+  }
+
+  .turntable {
+    max-width: 290px;
+  }
+}
+
+@media (min-width: 900px) {
+  .main {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@keyframes line {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@keyframes cut {
+  from {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -1,0 +1,107 @@
+.list {
+  padding: 8px clamp(18px, 4vw, 32px);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-l);
+  background: var(--cream);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 18px 0;
+}
+
+.list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.left,
+.right {
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+
+.right {
+  text-align: right;
+}
+
+[data-lean='true'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.track {
+  position: relative;
+  height: 22px;
+  grid-column: 1 / -1;
+  background:
+    linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 6px no-repeat;
+}
+
+/* The marker moves away from the middle, which stands for no lean. */
+.track i {
+  position: absolute;
+  top: 50%;
+  left: clamp(11px, var(--score), calc(100% - 11px));
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--cream);
+  border-radius: 50%;
+  background: var(--accent-text);
+  transform: translate(-50%, -50%);
+}
+
+[data-theme='movie'] .track i {
+  background: var(--blue-deep);
+}
+
+.summary {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.summary b {
+  padding: 1px 10px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+@media (min-width: 720px) {
+  .list li {
+    grid-template-columns: 8.4em minmax(120px, 1fr) 8.4em;
+  }
+
+  .left,
+  .right,
+  .track {
+    grid-row: 1;
+  }
+
+  .left {
+    grid-column: 1;
+  }
+
+  .right {
+    grid-column: 3;
+  }
+
+  .track {
+    grid-column: 2;
+  }
+
+  .summary {
+    grid-column: 2;
+    justify-content: center;
+  }
+}

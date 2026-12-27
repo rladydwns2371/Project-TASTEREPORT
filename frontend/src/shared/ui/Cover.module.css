@@ -1,0 +1,115 @@
+.cover {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--cover-background, var(--line));
+  color: var(--cover-ink);
+  container-type: inline-size;
+}
+
+.poster {
+  aspect-ratio: 5 / 7;
+}
+
+.square {
+  aspect-ratio: 1;
+}
+
+.frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.motif {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.24;
+}
+
+.square .motif {
+  aspect-ratio: 1.6;
+}
+
+.frame .motif {
+  aspect-ratio: 2.1;
+}
+
+.title {
+  position: absolute;
+  right: 6cqw;
+  bottom: 15cqw;
+  left: 7cqw;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-family: var(--font-display);
+  line-height: 1.08;
+}
+
+.square .title,
+.frame .title {
+  bottom: 6cqw;
+  -webkit-line-clamp: 2;
+}
+
+.short {
+  font-size: 21cqw;
+}
+
+.medium {
+  font-size: 15cqw;
+}
+
+.long {
+  font-size: 11.5cqw;
+}
+
+.square .short,
+.square .medium,
+.frame .title {
+  font-size: 14cqw;
+}
+
+.frame .long {
+  font-size: 11.5cqw;
+}
+
+.note {
+  position: absolute;
+  bottom: 5cqw;
+  left: 7cqw;
+  font-size: 7.5cqw;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.square .note {
+  display: none;
+}
+
+/* A thumbnail is too small for lettering. The drawing alone tells works apart. */
+@container (max-width: 63px) {
+  .title,
+  .note {
+    display: none;
+  }
+
+  .motif,
+  .square .motif {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}

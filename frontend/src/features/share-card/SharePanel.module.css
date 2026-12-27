@@ -1,0 +1,135 @@
+.panel h2 {
+  margin: 56px 0 18px;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1.25;
+}
+
+.frame {
+  display: grid;
+  width: min(100%, 316px);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  place-items: center;
+  margin: 0 auto;
+  border-radius: 22px;
+  background: var(--tone);
+  /* On the report the card lies on its own colour, so it needs an edge. */
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--tone-text) 34%, var(--tone)),
+    0 18px 44px rgb(29 29 27 / 0.24);
+  color: var(--tone-text);
+}
+
+.frame img {
+  width: 100%;
+  height: 100%;
+  animation: develop 0.5s ease;
+}
+
+.frame p {
+  padding: 24px;
+  text-align: center;
+}
+
+.tip {
+  margin-top: 14px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  gap: 10px;
+}
+
+.toast {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  left: 0;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 9px 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-align: center;
+  animation: develop 0.2s ease;
+}
+
+@media (max-width: 999px) {
+  .actions {
+    position: fixed;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 12px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--page) 14px);
+  }
+
+  .actions > :nth-child(-n + 2) {
+    flex: 1;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .actions > button:last-of-type {
+    width: 54px;
+    flex: none;
+    padding: 0;
+  }
+
+  .actions > button:last-of-type span {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .actions > :nth-child(-n + 2) svg {
+    display: none;
+  }
+}
+
+@media (min-width: 1000px) {
+  .panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .sticky {
+    position: sticky;
+    top: 24px;
+  }
+
+  .panel h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .frame {
+    /* Leaves room for the buttons on short screens */
+    width: min(100%, calc((100dvh - 230px) * 9 / 16));
+    margin-top: 12px;
+  }
+
+  .tip {
+    display: none;
+  }
+
+  .actions {
+    flex-direction: column;
+    margin-top: 20px;
+  }
+}
+
+@keyframes develop {
+  from {
+    opacity: 0;
+  }
+}

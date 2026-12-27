@@ -1,11 +1,24 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App'
-import './index.css'
+// The global styles come first, so that the styles of each component can build on them.
+import './styles/fonts.css'
+import './styles/tokens.css'
+import './styles/base.css'
+import { wakeServer } from './api/client'
+import { App } from './app/App'
+import { addFullFonts } from './shared/fonts'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')
+if (!root) throw new Error('index.html has no #root element.')
+
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
 
+// Both are needed soon, but not for the first screen.
+window.addEventListener('load', () => {
+  void addFullFonts()
+  wakeServer()
+})

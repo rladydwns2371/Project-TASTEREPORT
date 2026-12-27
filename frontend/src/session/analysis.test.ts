@@ -1,0 +1,148 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Reply = { path: string; signal: AbortSignal; send: (status: number, body: unknown) => void }
+
+const CARD = {
+  theme: 'movie',
+  generated_by: 'claude',
+  fallback_reason: null,
+  character: { name: '이름', emoji: '👾', tagline: '소개', keywords: ['하나'], visual_id: 'alien' },
+  one_liner: '한 줄',
+  highlight: '설명',
+  evidence: [],
+  axes: [],
+  representative_title: '',
+  palette_id: 'electric_blue',
+  score: 80,
+  grade: 'A',
+}
+const film = (title: string) => ({ title, display_title: title, genre: 'SF', origin: 'global', reason: '이유' })
+const picksOf = (...titles: string[]) => ({
+  items: titles.map(film),
+  complete: titles.length === 3,
+  message: null,
+  retryable: true,
+})
+
+let replies: Reply[] = []
+
+/** Answers nothing until the test does, and fails like a browser when the request is aborted. */
+const fetchMock = vi.fn(
+  (url: string, init: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      const signal = init.signal as AbortSignal
+      signal.addEventListener('abort', () => reject(signal.reason))
+      replies.push({
+        path: url.split('/').pop() ?? '',
+        signal,
+        send: (status, body) => resolve(new Response(JSON.stringify(body), { status })),
+      })
+    }),
+)
+
+let analysis: typeof import('./analysis')
+let store: typeof import('./store')
+
+const reply = (path: string, nth = 0) => replies.filter((item) => item.path === path)[nth]
+const settle = () => vi.advanceTimersByTimeAsync(0)
+
+beforeAll(async () => {
+  vi.stubGlobal('window', globalThis)
+  vi.stubGlobal('fetch', fetchMock)
+  analysis = await import('./analysis')
+  store = await import('./store')
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  replies = []
+  analysis.resetTheme('movie')
+})
+
+afterEach(() => vi.useRealTimers())
+
+describe('startAnalysis', () => {
+  it('opens the report with the card and adds the recommendations when they arrive', async () => {
+    const done = analysis.startAnalysis('movie')
+    reply('analyze').send(200, CARD)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await done).toBe(true)
+    expect(store.sessions.movie.get().result?.picks.status).toBe('loading')
+
+    reply('recommendations').send(200, picksOf('컨택트', '벌새', '그래비티'))
+    await settle()
+    expect(store.sessions.movie.get().result?.picks).toMatchObject({ status: 'ready' })
+    expect(store.sessions.movie.get().result?.picks.items).toHaveLength(3)
+  })
+
+  it('keeps the report when only the recommendations fail', async () => {
+    const done = analysis.startAnalysis('movie')
+    reply('recommendations').send(500, {})
+    reply('analyze').send(200, CARD)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await done).toBe(true)
+    await settle()
+    expect(store.sessions.movie.get().result?.report.character.name).toBe('이름')
+    expect(store.sessions.movie.get().result?.picks).toMatchObject({ status: 'failed', retryable: true })
+  })
+
+  it('shows the message of the server and stops the recommendations when the card fails', async () => {
+    const done = analysis.startAnalysis('movie')
+    reply('analyze').send(422, { error: { code: 'VALIDATION_ERROR', message: '답변을 확인해 주세요.' } })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await done).toBe(false)
+    expect(analysis.getAnalysis('movie')).toEqual({ status: 'failed', message: '답변을 확인해 주세요.' })
+    expect(reply('recommendations').signal.aborted).toBe(true)
+  })
+
+  it('gives up after a while instead of waiting forever', async () => {
+    const done = analysis.startAnalysis('movie')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await done).toBe(false)
+    expect(analysis.getAnalysis('movie')).toMatchObject({ status: 'failed' })
+  })
+
+  it('leaves no trace when the visitor goes back', async () => {
+    const done = analysis.startAnalysis('movie')
+    analysis.cancelAnalysis('movie')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await done).toBe(false)
+    expect(replies.every((item) => item.signal.aborted)).toBe(true)
+    expect(analysis.getAnalysis('movie')).toEqual({ status: 'idle' })
+    expect(store.sessions.movie.get().result).toBeNull()
+  })
+
+  it('uses only the newest of two analyses', async () => {
+    const first = analysis.startAnalysis('movie')
+    const second = analysis.startAnalysis('movie')
+    reply('analyze', 1).send(200, { ...CARD, score: 91 })
+    reply('recommendations', 1).send(200, picksOf('벌새'))
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect([await first, await second]).toEqual([false, true])
+    expect(store.sessions.movie.get().result?.report).toMatchObject({ score: 91 })
+  })
+})
+
+describe('reloadPicks', () => {
+  it('asks with the answers of the report, not with later edits', async () => {
+    store.saveAnswer('movie', 'movie_primary_genre', { options: ['SF'] })
+    const done = analysis.startAnalysis('movie')
+    reply('analyze').send(200, CARD)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await done
+    store.saveAnswer('movie', 'movie_primary_genre', { options: ['공포'] })
+
+    analysis.reloadPicks('movie')
+    const calls = fetchMock.mock.calls.filter(([url]) => url.endsWith('/recommendations'))
+    expect(String(calls[calls.length - 1][1].body)).toContain('"SF"')
+    // Asking twice cancels the first request. Its end must not count as the end of the second.
+    analysis.reloadPicks('movie')
+    await settle()
+    expect(analysis.isLoadingPicks('movie')).toBe(true)
+
+    reply('recommendations', 2).send(200, picksOf('벌새'))
+    await settle()
+    expect(analysis.isLoadingPicks('movie')).toBe(false)
+    expect(store.sessions.movie.get().result?.picks.items.map(({ title }) => title)).toEqual(['벌새'])
+  })
+})

@@ -1,0 +1,190 @@
+.pick {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 4vw, 30px);
+  padding: clamp(16px, 3vw, 24px);
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  background: var(--cream);
+  box-shadow: 5px 5px 0 var(--accent);
+  animation: stick 0.42s var(--ease-pop);
+}
+
+.pickCover {
+  width: clamp(104px, 27vw, 148px);
+  transform: rotate(-2.5deg);
+}
+
+.pickText {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 5px;
+}
+
+.pickText strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 1.1rem + 1.2vw, 1.9rem);
+  font-weight: 400;
+  line-height: 1.22;
+}
+
+.pickText p {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.pickText > a {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.pickText button {
+  margin-top: 4px;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+/* When the search field moves to the top of a phone screen, the last pick stays in view above it. */
+.list + div {
+  scroll-margin-top: 100px;
+}
+
+.list li {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 6px 9px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--cream);
+  animation: stick 0.36s var(--ease-pop);
+}
+
+.rank {
+  min-width: 20px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+}
+
+.poster {
+  width: 36px;
+}
+
+.square {
+  width: 48px;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.text strong {
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.text small {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order {
+  display: flex;
+}
+
+.order button,
+.remove {
+  display: grid;
+  width: 40px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.order button:hover:enabled,
+.remove:hover {
+  background: var(--accent-soft);
+}
+
+.order button:disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+@media (max-width: 719px) {
+  .list li {
+    gap: 10px;
+    padding-left: 10px;
+  }
+
+  /* Moving up is enough to reach every order, and leaves room for the title. */
+  .down {
+    display: none;
+  }
+}
+
+.count {
+  margin-top: 14px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+  font-weight: 650;
+}
+
+.noteBox {
+  position: relative;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--white);
+  font-weight: 400;
+}
+
+.noteBox:focus-within {
+  box-shadow: 0 0 0 4px var(--accent);
+}
+
+.noteBox textarea {
+  display: block;
+  width: 100%;
+  padding: 15px 16px 34px;
+  border: 0;
+  background: none;
+  font-size: 1.06rem;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+
+.noteBox textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+@keyframes stick {
+  from {
+    opacity: 0;
+    transform: scale(0.94) rotate(-1.5deg);
+  }
+}

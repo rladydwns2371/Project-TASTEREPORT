@@ -1,0 +1,217 @@
+.sheet {
+  position: relative;
+  background: var(--cream);
+  box-shadow: 0 14px 34px rgb(29 29 27 / 0.13);
+  animation: slide 0.6s 0.34s var(--ease-out) backwards;
+}
+
+.sheet h2 {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.score {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--font-display);
+  font-size: min(28.6vw - 1.85rem, clamp(5rem, 3.6rem + 6.4vw, 8rem));
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.score span {
+  font-size: 0.3em;
+  letter-spacing: 0;
+}
+
+/* Movie: notches at the tear line are cut out of the paper itself. */
+.ticket {
+  --notch: 15px;
+
+  border-radius: 24px;
+  -webkit-mask: radial-gradient(circle var(--notch) at 0 var(--tear), transparent 98%, #000) 0 0 / 51% 100%
+      no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--tear), transparent 98%, #000) 100% 0 / 51% 100%
+      no-repeat;
+  mask: radial-gradient(circle var(--notch) at 0 var(--tear), transparent 98%, #000) 0 0 / 51% 100%
+      no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--tear), transparent 98%, #000) 100% 0 / 51% 100%
+      no-repeat;
+  --tear: clamp(164px, 116px + 13vw, 232px);
+}
+
+.stub {
+  display: flex;
+  height: var(--tear);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px clamp(22px, 5vw, 44px) 0;
+}
+
+.stamp {
+  display: grid;
+  width: clamp(92px, 25vw, 138px);
+  aspect-ratio: 1;
+  flex: none;
+  place-items: center;
+  align-content: center;
+  padding: 12px;
+  border: 5px double var(--coral-deep);
+  border-radius: 50%;
+  color: var(--coral-deep);
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 1rem + 2vw, 2.2rem);
+  line-height: 1.1;
+  text-align: center;
+  transform: rotate(-11deg);
+  animation: stamp 0.34s 0.95s cubic-bezier(0.5, 0, 0.9, 0.5) backwards;
+}
+
+.short {
+  font-size: clamp(2.4rem, 1.6rem + 3.6vw, 3.9rem);
+}
+
+.comment {
+  position: relative;
+  padding: clamp(24px, 4vw, 38px) clamp(22px, 5vw, 44px) clamp(28px, 4vw, 42px);
+}
+
+.ticket .comment::before {
+  position: absolute;
+  top: -2px;
+  right: 30px;
+  left: 30px;
+  height: 4px;
+  background: radial-gradient(circle, var(--line) 2px, transparent 2.4px) 0 0 / 14px 4px;
+  content: '';
+}
+
+.comment blockquote {
+  margin: 6px 0 12px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2.15rem);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.comment p {
+  max-width: 38em;
+  font-size: 1.04rem;
+  line-height: 1.7;
+}
+
+/* Music */
+.album {
+  position: relative;
+}
+
+.record {
+  position: absolute;
+  z-index: -1;
+  top: -88px;
+  right: clamp(12px, 4vw, 34px);
+  width: clamp(170px, 42vw, 268px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--tone) 0 4%, var(--lavender) 4.4% 18%, transparent 18.4%),
+    conic-gradient(
+      from 30deg,
+      rgb(255 255 255 / 0.2),
+      transparent 10% 40%,
+      rgb(255 255 255 / 0.2) 50%,
+      transparent 60% 90%,
+      rgb(255 255 255 / 0.2)
+    ),
+    repeating-radial-gradient(#141412 0 3px, #2c2b28 3px 5px);
+  animation: pull 0.9s 0.7s var(--ease-out) backwards;
+}
+
+.sleeve {
+  padding: clamp(24px, 4vw, 40px) 0 0;
+  border-radius: 10px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 0 clamp(20px, 5vw, 44px);
+}
+
+.facts .score {
+  margin: 4px 0 8px;
+  font-size: min(15.5vw, clamp(3.7rem, 2.6rem + 4.6vw, 6.4rem));
+}
+
+.facts p:last-child,
+.energy > p {
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.energy {
+  margin: 28px clamp(22px, 5vw, 44px) 0;
+  padding: 24px 0;
+  border-top: 2px solid var(--line);
+  border-bottom: 2px solid var(--line);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: var(--teto) var(--egen);
+  gap: 8px 3px;
+  margin: 8px 0 12px;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.split span:nth-child(2) {
+  text-align: right;
+}
+
+.split span {
+  min-width: max-content;
+}
+
+.split b {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 400;
+}
+
+.split i {
+  height: 18px;
+  border-radius: 9px 3px 3px 9px;
+  background: var(--violet-deep);
+}
+
+.split i + i {
+  border-radius: 3px 9px 9px 3px;
+  background: var(--lavender);
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(8deg) scale(2.3);
+  }
+}
+
+@keyframes pull {
+  from {
+    transform: translateY(110px) rotate(-70deg);
+  }
+}

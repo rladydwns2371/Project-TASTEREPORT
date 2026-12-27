@@ -1,0 +1,57 @@
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px var(--gutter);
+}
+
+.steps {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.steps i {
+  height: 8px;
+  flex: 1;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  transition:
+    background-color 0.3s ease,
+    flex-grow 0.35s var(--ease-out);
+}
+
+.steps [data-state='answered'] {
+  background: var(--ink);
+}
+
+/* Skipped is done as well, but looks different from an answer. */
+.steps [data-state='skipped'] {
+  background: repeating-linear-gradient(
+    115deg,
+    var(--ink) 0 3px,
+    color-mix(in srgb, var(--ink) 18%, var(--page)) 3px 6px
+  );
+}
+
+.steps .current {
+  flex-grow: 2.4;
+  background: var(--coral);
+}
+
+[data-theme='music'] .steps .current {
+  background: var(--violet);
+}
+
+.count {
+  min-width: 48px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.count b {
+  color: var(--ink);
+  font-weight: 700;
+}

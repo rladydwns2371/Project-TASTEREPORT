@@ -1,0 +1,55 @@
+.cards {
+  display: flex;
+  justify-content: center;
+  gap: clamp(14px, 3vw, 30px);
+  margin-top: 30px;
+}
+
+.card {
+  width: min(46%, 268px);
+  transition: transform 0.35s var(--ease-out);
+}
+
+.card:first-child {
+  transform: rotate(-2.5deg);
+}
+
+.card:last-child {
+  transform: translateY(26px) rotate(2.5deg);
+}
+
+.card:hover {
+  transform: translateY(-4px) rotate(0);
+}
+
+.card:last-child:hover {
+  transform: translateY(20px) rotate(0);
+}
+
+.frame {
+  display: block;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: clamp(12px, 2vw, 20px);
+  background: color-mix(in srgb, var(--ink) 12%, var(--page));
+  box-shadow: 0 16px 36px rgb(29 29 27 / 0.2);
+}
+
+.frame img {
+  width: 100%;
+  height: 100%;
+  animation: appear 0.5s ease;
+}
+
+.card figcaption {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
