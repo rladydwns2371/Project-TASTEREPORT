@@ -9,22 +9,32 @@ const location = createStore<Location>({
   isFirst: true,
 })
 
-function update() {
+function show(route: Route) {
   const { route: previous } = location.get()
-  const route = parseRoute(window.location.hash)
   if (toHash(route) === toHash(previous)) return
   const direction = routeOrder(route) < routeOrder(previous) ? 'back' : 'forward'
   location.set({ route, direction, isFirst: false })
 }
 
 // Links, the back button and edits of the address bar all end up here.
-window.addEventListener('popstate', update)
-window.addEventListener('hashchange', update)
+const followAddress = () => show(parseRoute(window.location.hash))
+window.addEventListener('popstate', followAddress)
+window.addEventListener('hashchange', followAddress)
+// Every screen opens at its top, so the browser must not scroll to where an earlier one was left.
+window.history.scrollRestoration = 'manual'
 
 export const useLocation = () => useStore(location)
 export const currentRoute = () => location.get().route
 
-export function navigate(route: Route, options: { replace?: boolean } = {}) {
-  window.history[options.replace ? 'replaceState' : 'pushState'](null, '', toHash(route))
-  update()
+/** Kept with each step that `navigate` adds to the history: the address it came from. */
+type Step = { from?: string } | null
+
+export function navigate(route: Route, { replace = false }: { replace?: boolean } = {}) {
+  const { history } = window
+  const hash = toHash(route)
+  if (!replace) history.pushState({ from: window.location.hash } satisfies Step, '', hash)
+  // This screen is also the one before. With two steps in a row for it, Back would seem to do nothing.
+  else if ((history.state as Step)?.from === hash) history.back()
+  else history.replaceState(history.state, '', hash)
+  show(route)
 }

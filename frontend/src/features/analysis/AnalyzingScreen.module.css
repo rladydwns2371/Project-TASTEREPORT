@@ -222,12 +222,13 @@
 }
 
 @media (max-width: 899px) {
+  /* Smaller on short screens, where the button that stops the analysis should be in view as well. */
   .projector {
-    max-width: 360px;
+    max-width: clamp(180px, 80svh - 252px, 360px);
   }
 
   .turntable {
-    max-width: 290px;
+    max-width: clamp(140px, 75svh - 272px, 290px);
   }
 }
 

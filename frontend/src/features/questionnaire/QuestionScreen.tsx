@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Location } from '../../app/useRoute'
 import { navigate } from '../../app/useRoute'
-import { answerState, countDone, missingPart, worksElsewhere } from '../../session/answers'
+import { answerState, missingPart, worksElsewhere } from '../../session/answers'
 import { saveAnswer, useSession } from '../../session/store'
 import { prefersReducedMotion } from '../../shared/motion'
 import { Icon } from '../../shared/ui/Icon'
@@ -39,8 +39,11 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
   const missing = missingPart(question, answer)
   const isEmpty = answerState(question, answer) === 'empty'
   const isLast = index === total - 1
-  // Once everything is answered the user is only correcting something, so go straight back.
-  const isCorrecting = countDone(theme, answers) === total
+  // With all other questions done the user is only correcting something, so go straight back.
+  const isCorrecting = theme.questions.every(
+    (other) => other === question || answerState(other, answers[other.id]) !== 'empty',
+  )
+  const isEnd = isLast || isCorrecting
   const title = question.personalTitle?.(answers) ?? question.title
 
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -48,11 +51,16 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
   const nextRef = useRef<HTMLButtonElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
   const [isNudged, setNudged] = useState(false)
-  const [isTrayOpen, setTrayOpen] = useState(false)
+  // The question the answer list was opened on, so the list is gone as soon as another one is shown.
+  // Clearing a flag later would be too late: the heading cannot take the focus behind an open dialog.
+  const [trayQuestion, setTrayQuestion] = useState<string | null>(null)
+  const isTrayOpen = trayQuestion === question.id
+  const closeTray = () => setTrayQuestion(null)
   useDocumentTitle(`${index + 1}/${total} ${question.label} · ${theme.name} 취향 성적표`)
 
   useEffect(() => {
     setNudged(false)
+    setTrayQuestion(null)
     window.scrollTo(0, 0)
     // On a phone, focusing the field would open the keyboard over the question.
     const canType = window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -63,7 +71,7 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
   const update = (next: Answer) => saveAnswer(theme.id, question.id, next)
 
   const goNext = () => {
-    if (isLast || isCorrecting) navigate({ page: 'review', theme: theme.id })
+    if (isEnd) navigate({ page: 'review', theme: theme.id })
     else navigate({ page: 'question', theme: theme.id, index: index + 1 })
   }
 
@@ -82,19 +90,19 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
   const nextLabel =
     missing ??
     (isEmpty
-      ? isLast
+      ? isEnd
         ? '건너뛰고 답변 확인'
         : '건너뛰기'
-      : isLast || isCorrecting
+      : isEnd
         ? '답변 확인하기'
         : '다음 질문')
 
-  const tray = <AnswerTray answers={answers} currentIndex={index} theme={theme} />
+  const trayProps = { answers, currentIndex: index, theme }
 
   return (
     <div className={styles.screen}>
       <TopBar below={<Progress answers={answers} currentIndex={index} theme={theme} />}>
-        <button className={styles.trayButton} onClick={() => setTrayOpen(true)} type="button">
+        <button className={styles.trayButton} onClick={() => setTrayQuestion(question.id)} type="button">
           <Icon name="list" size={18} /> 내 답변
         </button>
       </TopBar>
@@ -183,11 +191,13 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
           </footer>
         </main>
 
-        <aside className={styles.tray}>{tray}</aside>
+        <aside className={styles.tray}>
+          <AnswerTray {...trayProps} />
+        </aside>
       </div>
 
-      <Sheet isOpen={isTrayOpen} onClose={() => setTrayOpen(false)} title="내 답변" variant="sheet">
-        {isTrayOpen ? tray : null}
+      <Sheet isOpen={isTrayOpen} onClose={closeTray} title="내 답변" variant="sheet">
+        {isTrayOpen ? <AnswerTray {...trayProps} onFollow={closeTray} /> : null}
       </Sheet>
     </div>
   )

@@ -27,7 +27,8 @@ export function useShareCard(report: Report | null, picks = NO_PICKS): ShareCard
         setCard({ status: 'ready', file, url: URL.createObjectURL(blob) })
       },
       () => {
-        if (isCurrent) setCard({ status: 'failed' })
+        // The card without the recommendations is still a good card.
+        if (isCurrent) setCard((drawn) => (drawn.status === 'ready' ? drawn : { status: 'failed' }))
       },
     )
     return () => {

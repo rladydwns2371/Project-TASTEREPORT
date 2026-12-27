@@ -5,7 +5,13 @@ import { Icon } from '../../shared/ui/Icon'
 import type { Answer, Answers, Question, Theme } from '../../themes'
 import styles from './AnswerTray.module.css'
 
-type AnswerTrayProps = { theme: Theme; answers: Answers; currentIndex: number }
+type AnswerTrayProps = {
+  theme: Theme
+  answers: Answers
+  currentIndex: number
+  /** Called for every link, also for the question that is already on the screen. */
+  onFollow?: () => void
+}
 
 /** Shows every answer so far and jumps to any question. Films become a contact sheet, songs a track list. */
 export function AnswerTray(props: AnswerTrayProps) {
@@ -16,10 +22,11 @@ export function AnswerTray(props: AnswerTrayProps) {
   )
 }
 
-function linkProps({ theme, currentIndex }: AnswerTrayProps, index: number) {
+function linkProps({ theme, currentIndex, onFollow }: AnswerTrayProps, index: number) {
   return {
     'aria-current': index === currentIndex ? ('step' as const) : undefined,
     href: toHash({ page: 'question', theme: theme.id, index }),
+    onClick: onFollow,
   }
 }
 

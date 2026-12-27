@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import serverSchema from '../../../backend/app/schemas/reports.py?raw'
 import { THEMES, type Answers } from '../themes'
 import { toReport, toReportRequest } from './reports'
 
@@ -33,6 +34,18 @@ describe('toReportRequest', () => {
     })
     const roles = answers.filter((answer) => answer.contents.length).map((answer) => answer.role)
     expect(roles).toEqual(['core_positive_preference', 'social_recommendation'])
+  })
+
+  it('cuts catalog texts to the lengths that the server accepts', () => {
+    const fields = serverSchema.split('class AnswerContent(BaseModel):')[1].split('class ')[0]
+    const limits = [...fields.matchAll(/(\w+): str.*max_length=(\d+)/g)].map(([, name, limit]) => [name, Number(limit)])
+    expect(limits).toHaveLength(4)
+
+    const long = '긴'.repeat(2_000)
+    const song = { provider: 'itunes', id: long, type: 'track', title: long, subtitle: long, detail: long } as const
+    const { answers } = toReportRequest(THEMES.music, { music_recent_repeat: { works: [song] } })
+    const [content] = answers.flatMap((answer) => answer.contents) as Array<Record<string, unknown>>
+    expect(limits.map(([name]) => [name, String(content[name]).length])).toEqual(limits)
   })
 
   it('leaves out text that is only spaces', () => {

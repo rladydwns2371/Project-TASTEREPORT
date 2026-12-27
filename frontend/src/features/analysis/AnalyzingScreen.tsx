@@ -18,35 +18,50 @@ const VISIBLE_LINES = 3
 
 export function AnalyzingScreen({ theme }: { theme: Theme }) {
   const analysis = useAnalysis(theme.id)
+  // Two components, so that the title of each one takes the focus when it appears.
+  return analysis.status === 'failed' ? (
+    <Failed message={analysis.message} theme={theme} />
+  ) : (
+    <Running startedAt={analysis.status === 'running' ? analysis.startedAt : null} theme={theme} />
+  )
+}
+
+function backToAnswers(theme: Theme) {
+  navigate({ page: 'review', theme: theme.id }, { replace: true })
+}
+
+function Failed({ theme, message }: { theme: Theme; message: string }) {
+  const headingRef = useScreenFocus<HTMLHeadingElement>()
+  useDocumentTitle(`분석하지 못했어요 · ${theme.name} 취향 성적표`)
+  return (
+    <div className={styles.screen}>
+      <TopBar />
+      <main className={styles.failed}>
+        <img alt="" height="96" src="/openmoji/thinking.svg" width="96" />
+        <h1 ref={headingRef} tabIndex={-1}>
+          아직 다 읽지 못했어요
+        </h1>
+        <p role="alert">{message}</p>
+        <p>답변은 그대로 남아 있어요.</p>
+        <div className={styles.failedActions}>
+          <button className="button" onClick={() => backToAnswers(theme)} type="button">
+            답변으로 돌아가기
+          </button>
+          <button className="button button-primary" onClick={() => analyze(theme)} type="button">
+            다시 분석하기
+          </button>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function Running({ theme, startedAt }: { theme: Theme; startedAt: number | null }) {
   const { answers } = useSession(theme.id)
   const headingRef = useScreenFocus<HTMLHeadingElement>()
   const lines = useMemo(() => readingLines(theme, answers), [theme, answers])
-  const elapsed = useElapsed(analysis.status === 'running' ? analysis.startedAt : null)
+  const elapsed = useElapsed(startedAt)
   useDocumentTitle(`취향 분석 중 · ${theme.name} 취향 성적표`)
-
-  const backToAnswers = () => navigate({ page: 'review', theme: theme.id }, { replace: true })
-
-  if (analysis.status === 'failed') {
-    return (
-      <div className={styles.screen}>
-        <TopBar />
-        <main className={styles.failed}>
-          <img alt="" height="96" src="/openmoji/thinking.svg" width="96" />
-          <h1>아직 다 읽지 못했어요</h1>
-          <p role="alert">{analysis.message}</p>
-          <p>답변은 그대로 남아 있어요.</p>
-          <div className={styles.failedActions}>
-            <button className="button" onClick={backToAnswers} type="button">
-              답변으로 돌아가기
-            </button>
-            <button className="button button-primary" onClick={() => analyze(theme)} type="button">
-              다시 분석하기
-            </button>
-          </div>
-        </main>
-      </div>
-    )
-  }
 
   const current = Math.min(Math.floor(elapsed / (TICK_MS * TICKS_PER_LINE)), lines.length - 1)
   const progress = Math.min(elapsed / ANALYSIS_LIMIT_MS, 1)
@@ -84,7 +99,7 @@ export function AnalyzingScreen({ theme }: { theme: Theme }) {
             보통 4~7초, 길어도 12초면 카드가 나와요. 추천 {theme.id === 'movie' ? '영화' : '노래'}는 카드 다음에
             도착해요.
           </p>
-          <button className="text-button" onClick={backToAnswers} type="button">
+          <button className="text-button" onClick={() => backToAnswers(theme)} type="button">
             멈추고 답변으로 돌아가기
           </button>
         </div>

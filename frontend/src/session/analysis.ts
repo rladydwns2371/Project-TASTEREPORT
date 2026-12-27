@@ -17,6 +17,7 @@ const MIN_STAGE_MS = 1_600
 
 const IDLE: Analysis = { status: 'idle' }
 const LOADING_PICKS: Picks = { status: 'loading', items: [], retryable: true }
+const NOTHING_BETTER = '이번에는 더 찾지 못했어요. 다시 받아볼까요?'
 
 const analyses: Record<ThemeId, Store<Analysis>> = {
   movie: createStore<Analysis>(IDLE),
@@ -52,7 +53,8 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
     analyses[themeId].set(IDLE)
     return true
   } catch (error) {
-    picksRequests[themeId]?.abort()
+    // Stop only the recommendations of this analysis. A newer one may be running by now.
+    if (picksRequests[themeId] === picks.controller) abortPicks(themeId)
     if (cardRequests[themeId] !== card || isAbort(error)) return false
     const message = error instanceof ApiError ? error.message : '분석 중에 문제가 생겼어요. 다시 시도해 주세요.'
     analyses[themeId].set({ status: 'failed', message })
@@ -64,7 +66,7 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
 }
 
 export function cancelAnalysis(themeId: ThemeId) {
-  if (analyses[themeId].get().status === 'running') picksRequests[themeId]?.abort()
+  if (analyses[themeId].get().status === 'running') abortPicks(themeId)
   cardRequests[themeId]?.abort()
   delete cardRequests[themeId]
   analyses[themeId].set(IDLE)
@@ -74,7 +76,7 @@ export function cancelAnalysis(themeId: ThemeId) {
 export function reloadPicks(themeId: ThemeId) {
   const { result } = sessions[themeId].get()
   if (!result) return
-  savePicks(themeId, LOADING_PICKS)
+  savePicks(themeId, { ...LOADING_PICKS, items: result.picks.items })
   void settlePicks(themeId, requestPicks(themeId, result.answers))
 }
 
@@ -82,14 +84,20 @@ export const isLoadingPicks = (themeId: ThemeId) => Boolean(picksRequests[themeI
 
 export function resetTheme(themeId: ThemeId) {
   cancelAnalysis(themeId)
-  picksRequests[themeId]?.abort()
+  abortPicks(themeId)
   sessions[themeId].set(EMPTY_SESSION)
+}
+
+/** Forgets the request as well, so the report knows that nobody is loading any more. */
+function abortPicks(themeId: ThemeId) {
+  picksRequests[themeId]?.abort()
+  delete picksRequests[themeId]
 }
 
 type PicksRequest = { controller: AbortController; done: Promise<Picks | null> }
 
 function requestPicks(themeId: ThemeId, answers: Answers): PicksRequest {
-  picksRequests[themeId]?.abort()
+  abortPicks(themeId)
   const controller = new AbortController()
   picksRequests[themeId] = controller
   const done = requestRecommendations(THEMES[themeId], answers, controller.signal).then(
@@ -116,5 +124,9 @@ async function settlePicks(themeId: ThemeId, { controller, done }: PicksRequest)
   const picks = await done
   if (picksRequests[themeId] !== controller) return
   delete picksRequests[themeId]
-  if (picks) savePicks(themeId, picks)
+  if (!picks) return
+  // Asking again must not cost what is already there.
+  const shown = sessions[themeId].get().result?.picks.items ?? []
+  const isWorse = picks.items.length < shown.length
+  savePicks(themeId, isWorse ? { ...picks, status: 'ready', items: shown, message: NOTHING_BETTER } : picks)
 }

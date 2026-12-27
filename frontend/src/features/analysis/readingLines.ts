@@ -1,4 +1,5 @@
 import { answerState } from '../../session/answers'
+import { cut } from '../../shared/cut'
 import { quoted } from '../../shared/josa'
 import type { Answers, Theme, Work } from '../../themes'
 
@@ -30,7 +31,7 @@ export function readingLines(theme: Theme, answers: Answers): ReadingLine[] {
     const answer = answers[question.id]
     if (answerState(question, answer) !== 'answered') continue
     const work = answer?.works?.[0]
-    const text = LINES[question.id]?.(work, answer?.text?.trim().slice(0, 24))
+    const text = LINES[question.id]?.(work, cut(answer?.text?.trim() ?? '', 24))
     if (text) lines.push({ text, work })
   }
   return [...lines, { text: '다섯 개의 축에 답변을 올려보고 있어요' }]

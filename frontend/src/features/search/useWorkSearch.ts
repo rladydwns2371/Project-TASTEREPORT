@@ -7,6 +7,8 @@ import { dropPartialSyllable, isSearchable, tidyQuery } from './query'
 const INDEX_DELAY_MS = 60
 const ONLINE_DELAY_MS = 450
 const MAX_CACHED = 80
+/** As long as the server keeps an answer with a missing part. Later it can have a better one. */
+const CACHED_MS = 30_000
 
 type State = {
   /** The query these works belong to. While loading it can be the previous one. */
@@ -20,10 +22,15 @@ type State = {
 
 const IDLE: State = { query: '', works: [], status: 'idle', canSearchMore: false }
 
-const cache = new Map<string, SearchResult>()
+const cache = new Map<string, { result: SearchResult; expires: number }>()
+
+function recall(key: string): SearchResult | undefined {
+  const cached = cache.get(key)
+  return cached && cached.expires > Date.now() ? cached.result : undefined
+}
 
 function remember(key: string, result: SearchResult) {
-  cache.set(key, result)
+  cache.set(key, { result, expires: Date.now() + CACHED_MS })
   const oldest = cache.keys().next()
   if (cache.size > MAX_CACHED && !oldest.done) cache.delete(oldest.value)
 }
@@ -52,7 +59,7 @@ export function useWorkSearch(type: WorkType, input: string) {
     const load = async (scope: 'index' | 'all') => {
       const text = scope === 'all' ? dropPartialSyllable(query) : query
       const key = `${type}:${scope}:${text.toLowerCase()}`
-      const cached = cache.get(key)
+      const cached = recall(key)
       if (!cached) setState((current) => ({ ...current, status: 'loading', error: undefined }))
       try {
         const result =
@@ -61,8 +68,8 @@ export function useWorkSearch(type: WorkType, input: string) {
             ? await searchMovies(text, scope, controller.signal)
             : await searchMusic(text, type, controller.signal))
         if (controller.signal.aborted) return
-        remember(key, result)
-        if (scope === 'index' && !result.works.length && result.hasMore) {
+        if (!cached) remember(key, result)
+        if (scope === 'index' && !result.works.length && result.hasMore && dropPartialSyllable(query)) {
           setState({ ...IDLE, query, status: 'loading' })
           timer = window.setTimeout(() => void load('all'), ONLINE_DELAY_MS)
           return

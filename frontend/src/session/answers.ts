@@ -1,3 +1,4 @@
+import { cut } from '../shared/cut'
 import { withJosa } from '../shared/josa'
 import type { Answer, Answers, ChoiceQuestion, Question, Theme, Work, WorkType } from '../themes'
 
@@ -115,6 +116,6 @@ export function worksElsewhere(
 
 /** A title the user typed. The analysis is told that nothing else is known about it. */
 export function manualWork(title: string, type: WorkType): Work {
-  const name = title.trim().replace(/\s+/g, ' ').slice(0, 80)
+  const name = cut(title.trim().replace(/\s+/g, ' '), 80)
   return { provider: 'manual', id: `manual:${name.toLowerCase()}`, type, title: name }
 }

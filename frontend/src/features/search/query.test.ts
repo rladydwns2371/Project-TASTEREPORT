@@ -8,11 +8,12 @@ describe('search text', () => {
     expect(dropPartialSyllable('ㅇㅌㅅㅌㄹ')).toBe('')
   })
 
-  it('searches films from one letter, and artists from one syllable', () => {
+  it('searches films from one letter, and music from one syllable', () => {
     expect(isSearchable('movie', 'ㅇ')).toBe(true)
     expect(isSearchable('artist', '비')).toBe(true)
+    expect(isSearchable('track', '숨')).toBe(true)
     expect(isSearchable('artist', 'b')).toBe(false)
-    expect(isSearchable('track', '비')).toBe(false)
+    expect(isSearchable('track', 'ㅅ')).toBe(false)
   })
 
   it('joins repeated spaces', () => {

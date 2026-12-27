@@ -103,6 +103,13 @@ describe('works', () => {
     expect(manualWork('  콜  미 ', 'movie')).toMatchObject({ id: 'manual:콜 미', title: '콜 미' })
     expect(manualWork('HER', 'movie').id).toBe(manualWork('her', 'movie').id)
   })
+
+  it('never cuts an emoji in half', () => {
+    const { title } = manualWork(`a${'👾'.repeat(100)}`, 'movie')
+    expect([...title]).toHaveLength(80)
+    // Fails on half an emoji, just like the server.
+    expect(() => encodeURIComponent(title)).not.toThrow()
+  })
 })
 
 describe('describeAnswer', () => {

@@ -12,10 +12,9 @@ export function dropPartialSyllable(query: string): string {
   return query.replace(/[ㄱ-ㅎㅏ-ㅣ]+$/, '').trim()
 }
 
-/** One letter is enough for the film list and for names such as 비 or 뷔, but not for the rest. */
+/** One letter is enough for the film list. Apple needs two, or a whole syllable such as 비 or 숨. */
 export function isSearchable(type: WorkType, query: string): boolean {
-  if (type === 'movie') return query.length >= 1
-  return query.length >= 2 || (type === 'artist' && /^[가-힣]$/.test(query))
+  return type === 'movie' ? query.length >= 1 : query.length >= 2 || /^[가-힣]$/.test(query)
 }
 
 export function describeWork(work: Work): string {

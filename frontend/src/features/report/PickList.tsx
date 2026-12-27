@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { Recommendation } from '../../api/reports'
 import type { Picks } from '../../session/store'
 import { Cover } from '../../shared/ui/Cover'
@@ -9,9 +10,10 @@ const PICK_COUNT = 3
 
 export function PickList({ theme, picks, onRetry }: { theme: Theme; picks: Picks; onRetry: () => void }) {
   const isLoading = picks.status === 'loading'
+  const statusRef = useRef<HTMLParagraphElement>(null)
   return (
     <div>
-      <p className={styles.status} role="status">
+      <p className={styles.status} ref={statusRef} role="status" tabIndex={-1}>
         {isLoading
           ? `추천할 ${theme.workName}가 실제로 있는지 하나씩 확인하고 있어요.`
           : picks.items.length
@@ -19,8 +21,11 @@ export function PickList({ theme, picks, onRetry }: { theme: Theme; picks: Picks
             : ''}
       </p>
       <ol aria-busy={isLoading} className={styles.list}>
+        {picks.items.map((item) => (
+          <Pick item={item} key={`${item.title}:${item.creator}`} theme={theme} />
+        ))}
         {isLoading
-          ? Array.from({ length: PICK_COUNT }, (_, index) => (
+          ? Array.from({ length: PICK_COUNT - picks.items.length }, (_, index) => (
               <li aria-hidden="true" className={styles.waiting} key={index}>
                 <span className={theme.id === 'movie' ? styles.poster : styles.square} />
                 <span className={styles.bars}>
@@ -30,13 +35,21 @@ export function PickList({ theme, picks, onRetry }: { theme: Theme; picks: Picks
                 </span>
               </li>
             ))
-          : picks.items.map((item) => <Pick item={item} key={`${item.title}:${item.creator}`} theme={theme} />)}
+          : null}
       </ol>
       {picks.message ? (
         <div className={styles.message}>
           <p>{picks.message}</p>
           {picks.retryable ? (
-            <button className="button" onClick={onRetry} type="button">
+            <button
+              className="button"
+              onClick={() => {
+                onRetry()
+                // This button disappears. Without a new place, the keyboard would start at the top again.
+                statusRef.current?.focus({ preventScroll: true })
+              }}
+              type="button"
+            >
               <Icon name="refresh" size={18} /> 추천 다시 받기
             </button>
           ) : null}

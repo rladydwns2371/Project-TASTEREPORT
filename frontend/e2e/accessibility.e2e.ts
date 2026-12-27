@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import axe from 'axe-core'
 import { fakeApi, MOVIE_ANSWERS, MUSIC_ANSWERS, openWith } from './fakeApi'
+import { smallScreen } from './steps'
 
 async function expectNoViolations(page: Page) {
+  // The page counts as loaded before React has drawn anything.
+  await page.getByRole('heading', { level: 1 }).waitFor()
   // Colours are only final once the entrance animations have ended.
   await page.evaluate(() => {
     const entrances = document
@@ -47,4 +50,36 @@ test('review, analysis and report', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: '컨택트' })).toBeVisible()
   await expectNoViolations(page)
+})
+
+test('the focus never ends up behind the buttons at the bottom', async ({ page, isMobile }) => {
+  await fakeApi(page)
+  await page.setViewportSize(smallScreen(isMobile))
+  const hiddenFocus = () =>
+    page.evaluate(() => {
+      const focused = document.activeElement
+      if (!focused || focused === document.body) return null
+      const target = focused.closest('label') ?? focused
+      const { left, top, width, height } = target.getBoundingClientRect()
+      const parts = [0.1, 0.5, 0.9]
+      const isSeen = parts.some((x) =>
+        parts.some((y) => target.contains(document.elementFromPoint(left + width * x, top + height * y))),
+      )
+      return isSeen ? null : target.textContent
+    })
+  const walk = async (screen: string) => {
+    await page.getByRole('heading', { level: 1 }).waitFor()
+    for (let step = 0; step < 40; step += 1) {
+      await page.keyboard.press('Tab')
+      await expect.poll(hiddenFocus, { message: screen }).toBeNull()
+    }
+  }
+
+  await openWith(page, 'movie', MOVIE_ANSWERS, 'question/1')
+  await walk('question')
+  await openWith(page, 'movie', MOVIE_ANSWERS, 'review')
+  await walk('review')
+  await page.getByRole('button', { name: '내 취향 분석하기' }).click()
+  await expect(page.getByRole('heading', { name: '컨택트' })).toBeVisible()
+  await walk('report')
 })

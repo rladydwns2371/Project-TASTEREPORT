@@ -93,6 +93,7 @@ describe('startAnalysis', () => {
     expect(await done).toBe(false)
     expect(analysis.getAnalysis('movie')).toEqual({ status: 'failed', message: '답변을 확인해 주세요.' })
     expect(reply('recommendations').signal.aborted).toBe(true)
+    expect(analysis.isLoadingPicks('movie')).toBe(false)
   })
 
   it('gives up after a while instead of waiting forever', async () => {
@@ -110,20 +111,51 @@ describe('startAnalysis', () => {
     expect(replies.every((item) => item.signal.aborted)).toBe(true)
     expect(analysis.getAnalysis('movie')).toEqual({ status: 'idle' })
     expect(store.sessions.movie.get().result).toBeNull()
+    // The report asks this to find out whether it has to load the recommendations again.
+    expect(analysis.isLoadingPicks('movie')).toBe(false)
   })
 
   it('uses only the newest of two analyses', async () => {
     const first = analysis.startAnalysis('movie')
     const second = analysis.startAnalysis('movie')
+    // The end of the first one must not stop the recommendations of the second.
+    await settle()
+    expect(reply('recommendations', 1).signal.aborted).toBe(false)
     reply('analyze', 1).send(200, { ...CARD, score: 91 })
     reply('recommendations', 1).send(200, picksOf('벌새'))
     await vi.advanceTimersByTimeAsync(2_000)
     expect([await first, await second]).toEqual([false, true])
+    await settle()
     expect(store.sessions.movie.get().result?.report).toMatchObject({ score: 91 })
+    expect(store.sessions.movie.get().result?.picks.items.map(({ title }) => title)).toEqual(['벌새'])
   })
 })
 
 describe('reloadPicks', () => {
+  it('keeps what is there until something better arrives', async () => {
+    const done = analysis.startAnalysis('movie')
+    reply('analyze').send(200, CARD)
+    reply('recommendations').send(200, picksOf('컨택트', '벌새'))
+    await vi.advanceTimersByTimeAsync(2_000)
+    await done
+    const picks = () => store.sessions.movie.get().result?.picks
+    const titles = () => picks()?.items.map(({ title }) => title)
+
+    analysis.reloadPicks('movie')
+    expect(picks()?.status).toBe('loading')
+    expect(titles()).toEqual(['컨택트', '벌새'])
+    reply('recommendations', 1).send(500, {})
+    await settle()
+    expect(picks()).toMatchObject({ status: 'ready', retryable: true })
+    expect(picks()?.message).toContain('더 찾지 못했어요')
+    expect(titles()).toEqual(['컨택트', '벌새'])
+
+    analysis.reloadPicks('movie')
+    reply('recommendations', 2).send(200, picksOf('그래비티', '마션', '애드 아스트라'))
+    await settle()
+    expect(titles()).toEqual(['그래비티', '마션', '애드 아스트라'])
+  })
+
   it('asks with the answers of the report, not with later edits', async () => {
     store.saveAnswer('movie', 'movie_primary_genre', { options: ['SF'] })
     const done = analysis.startAnalysis('movie')

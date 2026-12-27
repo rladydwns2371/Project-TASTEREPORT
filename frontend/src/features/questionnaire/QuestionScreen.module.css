@@ -2,6 +2,8 @@
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
+  /* A question slides in from the side. That must not make the page wider for a moment. */
+  overflow-x: clip;
 }
 
 .trayButton {
@@ -20,6 +22,11 @@
 }
 
 .layout {
+  /* Less on short screens, where every answer should fit above the buttons. */
+  --above: clamp(12px, 14svh - 78px, 56px);
+  /* The height of the bar with the buttons. */
+  --buttons: calc(78px + env(safe-area-inset-bottom));
+
   display: flex;
   width: 100%;
   max-width: 1240px;
@@ -39,7 +46,7 @@
 }
 
 .heading {
-  padding-top: clamp(22px, 5vh, 56px);
+  padding-top: var(--above);
   animation: enter 0.45s var(--ease-out) backwards;
 }
 
@@ -59,9 +66,16 @@
   color: var(--ink-soft);
 }
 
+@media (max-width: 380px) {
+  /* Most guides then need one line instead of two. */
+  .heading p {
+    font-size: 0.92rem;
+  }
+}
+
 .field {
   flex: 1;
-  padding: clamp(20px, 3.6vh, 36px) 0 32px;
+  padding: clamp(14px, 7.8svh - 35px, 36px) 0 32px;
   animation: enter 0.45s 0.05s var(--ease-out) backwards;
 }
 
@@ -77,7 +91,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 18px;
 }
 
 .skips button {
@@ -165,7 +179,7 @@
     width: 348px;
     flex: none;
     align-self: flex-start;
-    margin-top: clamp(22px, 5vh, 56px);
+    margin-top: var(--above);
     padding-bottom: 32px;
   }
 }

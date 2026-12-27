@@ -6,11 +6,13 @@ import './styles/tokens.css'
 import './styles/base.css'
 import { wakeServer } from './api/client'
 import { App } from './app/App'
+import { ignoreDoublePresses } from './shared/doublePress'
 import { addFullFonts } from './shared/fonts'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element.')
 
+ignoreDoublePresses()
 createRoot(root).render(
   <StrictMode>
     <App />

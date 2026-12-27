@@ -1,16 +1,20 @@
+/* Tiles are lower on short screens, so that the last row does not end behind the buttons. `svh` stays
+   the same when the browser hides its address bar, so nothing changes size while scrolling. */
 .grid {
+  --tile: clamp(50px, 7svh + 6px, 62px);
+
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: clamp(8px, 1.2svh, 10px);
 }
 
 .option {
   position: relative;
   display: flex;
-  min-height: 62px;
+  min-height: var(--tile);
   align-items: center;
   gap: 10px;
-  padding: 8px 12px 8px 10px;
+  padding: 4px 12px 4px 10px;
   border: 2px solid transparent;
   border-radius: 16px;
   background: var(--cream);
@@ -95,16 +99,22 @@
 }
 
 .compact {
+  --tile: clamp(66px, 18.5svh - 50px, 98px);
+
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .compact .option {
-  min-height: 98px;
   flex-direction: column;
   justify-content: center;
   gap: 5px;
-  padding: 9px 5px;
+  padding: calc(var(--tile) * 0.1) 5px;
   text-align: center;
+}
+
+.compact .option img {
+  width: calc(var(--tile) * 0.4);
+  height: calc(var(--tile) * 0.4);
 }
 
 .compact .name {
@@ -119,9 +129,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A press that picks nothing needs a reason that is seen, wherever the end of the list is. */
 .warning {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(var(--buttons) + 6px);
+  padding: 9px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--cream);
   color: var(--accent-text);
   font-weight: 650;
+  text-wrap: balance;
+  animation: warn 0.22s var(--ease-out);
+}
+
+@keyframes warn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 .other {
@@ -147,31 +174,42 @@
   box-shadow: 0 0 0 4px var(--accent);
 }
 
+@media (max-width: 380px) {
+  /* Keeps "댄스·일렉트로닉" on one line. */
+  .compact .name {
+    font-size: 0.84rem;
+  }
+}
+
 @media (min-width: 720px) {
   .grid {
-    gap: 12px;
+    --tile: clamp(52px, 16svh - 58px, 70px);
+
+    gap: clamp(8px, 1.5svh, 12px);
   }
 
   .option {
-    min-height: 70px;
     padding-left: 16px;
   }
 
   .compact {
+    --tile: clamp(76px, 23svh - 66px, 118px);
+
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .compact .option {
-    min-height: 118px;
-    padding: 12px 8px;
-  }
-
-  .compact .option img {
-    width: 48px;
-    height: 48px;
+    padding-inline: 8px;
   }
 
   .compact .name {
     font-size: 0.98rem;
+  }
+}
+
+/* A low window on a laptop is wide enough for one more column. */
+@media (min-width: 720px) and (max-height: 700px) {
+  .grid:not(.compact) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

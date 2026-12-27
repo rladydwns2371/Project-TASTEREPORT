@@ -1,3 +1,4 @@
+import { cut } from '../shared/cut'
 import type { Answer, Answers, Question, Theme, ThemeId, Work } from '../themes'
 import { ApiError, requestJson } from './client'
 
@@ -121,16 +122,16 @@ type ApiRecommendations = {
   retryable: boolean
 }
 
+/** The server accepts no longer texts. Catalogs have some: titles of classical works list every movement. */
 function toApiContent(work: Work) {
   return {
     provider: work.provider,
-    provider_id: work.id,
+    provider_id: cut(work.id, 100),
     item_type: work.type,
-    title: work.title,
-    subtitle: work.subtitle,
-    detail: work.detail,
+    title: cut(work.title, 200),
+    subtitle: work.subtitle && cut(work.subtitle, 200),
+    detail: work.detail && cut(work.detail, 300),
     release_year: work.year,
-    external_url: work.url,
   }
 }
 

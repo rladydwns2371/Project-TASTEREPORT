@@ -43,7 +43,10 @@ export function WorkSearch(props: WorkSearchProps) {
   const waitSeconds = search.status === 'failed' ? search.error?.retryAfter : undefined
   const secondsLeft = useCountdown(waitSeconds, search.retry)
 
-  const works = search.works.filter((work) => !hidden.some((other) => isSameWork(other, work)))
+  const isHidden = (work: Work) => hidden.some((other) => isSameWork(other, work))
+  const works = search.works.filter((work) => !isHidden(work))
+  const typedWork = manualWork(search.typed, type)
+  const isTypedHidden = isHidden(typedWork)
   const isStale = search.status === 'loading' && works.length > 0
   const isOpen = search.status !== 'idle'
   const listRef = useRef<HTMLUListElement>(null)
@@ -174,7 +177,9 @@ export function WorkSearch(props: WorkSearchProps) {
 
           {search.status === 'ready' && !works.length ? (
             <p className={styles.message}>
-              {search.works.length ? '이미 고른 작품만 나왔어요.' : '검색 결과가 없어요. 다른 표기로 적어보세요.'}
+              {search.works.length || isTypedHidden
+                ? '이미 고른 작품만 나왔어요.'
+                : '검색 결과가 없어요. 다른 표기로 적어보세요.'}
             </p>
           ) : null}
           {search.status === 'failed' ? (
@@ -200,12 +205,8 @@ export function WorkSearch(props: WorkSearchProps) {
               </span>
             </button>
           ) : null}
-          {search.status === 'loading' && works.length && !search.canSearchMore ? null : (
-            <button
-              className={styles.extra}
-              onClick={() => pick(manualWork(search.typed, type))}
-              type="button"
-            >
+          {isTypedHidden || (search.status === 'loading' && works.length && !search.canSearchMore) ? null : (
+            <button className={styles.extra} onClick={() => pick(typedWork)} type="button">
               <Icon name="pencil" size={18} />
               <span>
                 <b>‘{search.typed}’</b> 적은 그대로 답하기
@@ -235,6 +236,7 @@ function Suggestions({ type, works, onPick }: { type: WorkType; works: Work[]; o
           <li key={`${work.provider}:${work.id}`}>
             <button onClick={() => onPick(work)} type="button">
               <Cover
+                className={type === 'movie' ? styles.thumb : `${styles.thumb} ${styles.wide}`}
                 imageUrl={work.imageUrl}
                 shape={type === 'movie' ? 'poster' : 'square'}
                 title={work.title}

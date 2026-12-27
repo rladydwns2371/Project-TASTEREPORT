@@ -37,7 +37,7 @@
 .paper textarea {
   display: block;
   width: 100%;
-  min-height: 216px;
+  min-height: clamp(180px, 33svh, 216px);
   padding: 18px 18px 40px;
   border: 0;
   background: none;

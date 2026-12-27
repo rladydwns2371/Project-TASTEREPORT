@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { AnalyzingScreen } from '../features/analysis/AnalyzingScreen'
 import { HomeScreen } from '../features/home/HomeScreen'
 import { QuestionScreen } from '../features/questionnaire/QuestionScreen'
@@ -35,8 +35,9 @@ export function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page.trim())
   }, [themeId])
 
-  // Leaving the analysis, also with the back button, stops it.
-  useEffect(() => {
+  // Leaving the analysis, also with the back button, stops it. This has to happen before the effects
+  // of the new screen: the report asks whether its recommendations are still being loaded.
+  useLayoutEffect(() => {
     if (requested.page === 'analyzing') return
     for (const id of ['movie', 'music'] as const) {
       if (getAnalysis(id).status !== 'idle') cancelAnalysis(id)

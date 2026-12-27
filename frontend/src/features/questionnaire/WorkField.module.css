@@ -148,6 +148,8 @@
 
 .note {
   display: grid;
+  /* The field is as wide as its text. Without a limit, a long word would widen the whole page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 24px;
   font-weight: 650;

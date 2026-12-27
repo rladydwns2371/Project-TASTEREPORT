@@ -11,6 +11,9 @@ html {
   font-size: 100%;
   line-height: 1.6;
   -webkit-text-size-adjust: 100%;
+  /* Most screens have a bar with buttons that stays at the bottom. Whatever gets the focus has to
+     stop above it. The tallest one, on the review of a phone, measures 128px. */
+  scroll-padding-bottom: calc(136px + env(safe-area-inset-bottom));
   transition: background-color 0.35s ease;
 }
 

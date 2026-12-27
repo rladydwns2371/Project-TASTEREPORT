@@ -104,12 +104,22 @@ const PICKS = ['컨택트', '벌새', '그래비티'].map((title) => ({
 type FakeApi = {
   /** How long the card takes. */
   delay?: number
+  /** How many analyses fail before one works. */
+  failures?: number
+  /** The card is the one that the server makes without AI. */
+  isRuleBased?: boolean
+  /** How long the recommendations take. */
+  picksDelay?: number
+  /** How many recommendations the catalog confirms. */
+  picks?: number
   /** The catalog turns every search away. */
   isBusy?: boolean
 }
 
 /** Answers every request of the app, so the tests need no backend, network or API key. */
-export async function fakeApi(page: Page, { delay = 300, isBusy = false }: FakeApi = {}) {
+export async function fakeApi(page: Page, options: FakeApi = {}) {
+  const { delay = 300, isRuleBased = false, picksDelay = 0, picks = PICKS.length, isBusy = false } = options
+  let { failures = 0 } = options
   await page.route(/^http:\/\/[^/]+\/api\//, async (route) => {
     const url = new URL(route.request().url())
     const [, , area, theme, action] = url.pathname.split('/')
@@ -119,16 +129,26 @@ export async function fakeApi(page: Page, { delay = 300, isBusy = false }: FakeA
       const error = { code: 'RATE_LIMITED', message: '검색이 몰리고 있어요.', retry_after: 30 }
       return route.fulfill({ status: 429, json: { error } })
     }
+    if (area === 'catalog' && !query) return route.fulfill({ status: 422, json: { detail: [] } })
     if (area === 'catalog') {
       const items = theme === 'movies' ? films(query) : songs(query, url.searchParams.get('entity') ?? 'track')
-      return route.fulfill({ json: { items, page: 1, has_more: false, attribution } })
+      const has_more = url.searchParams.get('scope') === 'index'
+      return route.fulfill({ json: { items, page: 1, has_more, attribution } })
     }
     if (action === 'analyze') {
       await new Promise((resolve) => setTimeout(resolve, delay))
+      const report = REPORTS[theme as 'movie' | 'music']
+      const json = isRuleBased ? { ...report, generated_by: 'fallback', fallback_reason: 'timeout' } : report
+      failures -= 1
       // The page may have cancelled the request in the meantime.
-      return route.fulfill({ json: REPORTS[theme as 'movie' | 'music'] }).catch(() => undefined)
+      return route.fulfill(failures < 0 ? { json } : { status: 500, json: {} }).catch(() => undefined)
     }
-    return route.fulfill({ json: { items: PICKS, complete: true, message: null, retryable: false } })
+    await new Promise((resolve) => setTimeout(resolve, picksDelay))
+    const complete = picks === PICKS.length
+    const message = complete ? null : '실제로 있는지 확인된 작품만 먼저 보여드려요.'
+    return route
+      .fulfill({ json: { items: PICKS.slice(0, picks), complete, message, retryable: true } })
+      .catch(() => undefined)
   })
   // The full web fonts only matter for letters that the app does not know beforehand.
   await page.route(/fonts\.googleapis\.com|cdn\.jsdelivr\.net/, (route) => route.abort())

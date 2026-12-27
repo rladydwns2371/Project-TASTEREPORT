@@ -94,7 +94,7 @@
   transform: translateY(-3px);
 }
 
-.suggestions span:last-child {
+.suggestions button > span:last-child {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -102,6 +102,57 @@
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.35;
+}
+
+@media (max-width: 719px), (max-height: 700px) {
+  /* Tall covers would push "딱히 없어요" behind the bar at the bottom of most phones. */
+  .suggestions {
+    margin-top: 16px;
+  }
+
+  .suggestions li {
+    flex: none;
+  }
+
+  .suggestions button {
+    display: flex;
+    width: auto;
+    max-width: 216px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 14px 6px 6px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    background: var(--cream);
+  }
+
+  .suggestions .thumb {
+    width: 34px;
+  }
+
+  .suggestions .wide {
+    width: 46px;
+  }
+}
+
+/* On very short screens the title stands beside the covers, which saves another line. */
+@media (max-height: 650px) {
+  .suggestions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .suggestions h2 {
+    flex: none;
+    margin: 0;
+  }
+
+  .suggestions ul {
+    min-width: 0;
+    margin-left: 0;
+    padding-left: 0;
+  }
 }
 
 .results {
