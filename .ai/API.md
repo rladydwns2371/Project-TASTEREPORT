@@ -119,7 +119,7 @@ Query:
 
 ### `POST /api/reports/{theme}/analyze`
 
-`theme`은 `movie` 또는 `music`이다. 질문별 역할을 보존한 답변으로 공유 카드에 필요한 짧은 구조화 결과를 반환한다. Claude 호출은 12초로 제한하며, 카드를 받지 못하면 같은 계약의 규칙 카드를 HTTP 200으로 반환한다.
+`theme`은 `movie` 또는 `music`이다. 질문별 역할을 보존한 답변으로 공유 카드에 필요한 짧은 구조화 결과를 반환한다. Claude 호출은 25초로 제한하며, 카드를 받지 못하면 같은 계약의 규칙 카드를 HTTP 200으로 반환한다.
 
 요청:
 
@@ -159,6 +159,8 @@ Query:
 
 음악 응답: 점수와 등급 대신 `rarity_percent`(1~50), `taste_age`(10~70), `taste_age_label`, `teto_percent`와 `egen_percent`(합 100), `energy_reason`을 포함한다.
 
+`grade`와 `egen_percent`는 모델에게 묻지 않고 서버가 `score`와 `teto_percent`로 계산한다. 모델이 맞지 않는 등급이나 합계를 써서 카드 전체를 버리는 일을 막는다.
+
 `character`는 `name`, `emoji`, `tagline`, `keywords` 3개, `visual_id`(`cat | fox | robot | alien | bear | unicorn`)다. `evidence`의 `question_id`는 실제로 답한 질문이어야 한다. `options`, `contents`, `user_text`, `skip_reason` 가운데 하나라도 있으면 답한 것으로 본다. 요청에 없거나 답하지 않은 질문을 근거로 든 카드는 버리고 규칙 카드로 바꾼다.
 
 `generated_by`는 `claude | fallback`이며 모델의 출력이 아니라 서버가 실제 호출 경로에 따라 정한다. `fallback`일 때 `fallback_reason`이 이유를 알려 준다.
@@ -166,7 +168,7 @@ Query:
 | `fallback_reason` | 의미 |
 |---|---|
 | `not_configured` | API 키가 없거나 인증에 실패함. 다시 시도해도 같으므로 화면이 재시도를 권하지 않는다 |
-| `timeout` | 12초 안에 답이 오지 않음 |
+| `timeout` | 25초 안에 답이 오지 않음 |
 | `rate_limited` | Claude의 호출 제한 |
 | `unavailable` | Claude의 장애 또는 연결 실패 |
 | `invalid_output` | 형식이나 근거 질문이 맞지 않음 |

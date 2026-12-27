@@ -42,7 +42,7 @@ Browser
 
 - 서버는 시작할 때 영화 목록 28,585편을 읽는다(개발 컴퓨터에서 0.9초, 메모리 31MB). 첫 응답이 그만큼 늦어질 수 있어, 화면이 뜬 뒤 `/api/health`를 불러 첫 검색 전에 서버를 깨운다.
 - 영화 검색은 대부분 외부 호출 없이 메모리에서 끝난다. 온라인 영화 검색과 음악 검색은 `Python 초기화 + 외부 카탈로그 호출` 시간이 합쳐질 수 있다.
-- 카드 생성은 `Python 초기화 + Claude 호출`이 합쳐질 수 있지만 Claude 자체 제한은 12초이며 실패 시 규칙 카드로 전환한다.
+- 카드 생성은 `Python 초기화 + Claude 호출`이 합쳐질 수 있지만 Claude 자체 제한은 25초이며 실패 시 규칙 카드로 전환한다.
 - 카드와 추천 요청은 동시에 시작하므로 차가운 상태에서 동시 요청이 들어올 때 실제로 같은 인스턴스를 재사용하는지 배포 환경에서 확인해야 한다.
 - 영화 6시간·음악 1시간 인메모리 캐시와 호출 제한 기억은 인스턴스가 유지되는 동안에만 유효하다. 새 인스턴스나 다른 인스턴스와 공유되지 않으며 정확성에는 영향이 없지만 외부 호출량은 늘 수 있다.
 
@@ -91,7 +91,7 @@ Browser
 
 2026-12-27 기준:
 
-- [x] 백엔드 pytest 153개와 Ruff를 통과시킨다.
+- [x] 백엔드 pytest 161개와 Ruff를 통과시킨다.
 - [x] 프론트 `pnpm typecheck`, `pnpm test` 76개, `pnpm test:e2e` 46개, `pnpm build`를 통과시킨다.
 - [x] `.env`, API 키, 원문 사용자 답변이 Git에 포함되지 않았는지 확인한다.
 - [ ] 배포할 변경을 `main`에 합친다.
@@ -117,14 +117,20 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] `ANTHROPIC_API_KEY`
 - [ ] `ANTHROPIC_MODEL=claude-haiku-5-5`
 - [ ] `ANALYSIS_EFFORT=low`
-- [ ] `ANALYSIS_MAX_TOKENS=1200`
-- [ ] `ANALYSIS_TIMEOUT_SECONDS=12`
 - [ ] `ANALYSIS_MAX_RETRIES=0`
 - [ ] `WIKIMEDIA_USER_AGENT`에 실제 배포 URL 또는 연락처 포함. 온라인 영화 검색의 한도가 분당 10회에서 200회로 늘어난다. 빠져 있으면 서버가 시작할 때 로그에 경고를 남긴다.
 - [ ] `CATALOG_TIMEOUT_SECONDS=8`
 - [ ] `CATALOG_MAX_RETRIES=1`
 - [x] 직접 교차 출처 호출을 사용하므로 `FRONTEND_ORIGINS`에 실제 프론트 Production URL 등록
 - [ ] 환경 변수 변경 뒤 새 Production 배포를 실행한다.
+
+예전 안내에 있던 `ANALYSIS_MAX_TOKENS`와 `ANALYSIS_TIMEOUT_SECONDS`는 더 읽지 않는다. 이미 등록했다면 남겨 두어도 영향이 없다.
+
+키를 만들 때는 다음을 지킨다([공식 문서](https://platform.claude.com/docs/en/manage-claude/api-keys)).
+
+- Expires는 `Never`나 교체할 날짜로 정한다. 만들 때만 정할 수 있고, 만료된 키는 되살릴 수 없다. 만료된 키로 부르면 401이 돌아온다.
+- Scope는 작업 공간 하나로 정한다. 조직 전체로 정하면 요청마다 작업 공간 ID를 보내야 해서 지금 코드로는 400이 난다.
+- 공개 API에 호출 제한이 없으므로 Console의 Spend limits에서 월 한도를 함께 정한다.
 
 키를 교체한 뒤에는 `/api/health`만으로 끝내지 않는다. health는 외부 AI 인증을 확인하지 않으므로 영화·음악의 카드와 추천을 각각 한 번 실제 호출하고 `generated_by: claude`, 추천 1개 이상을 확인한다. 만료·무효 키는 `fallback_reason: not_configured`인 규칙 카드와 `retryable: false`인 추천 응답으로 나타난다.
 
@@ -178,7 +184,7 @@ Vercel을 떠나 무료이고 품질이 더 나은 곳에 계속 배포하기로
 서버를 옮길 곳은 다음을 감당해야 한다. 개발 컴퓨터에서 잰 값이다.
 
 - 메모리 133MB, 시작 4.4초, 영화 검색 한 번에 CPU 약 9ms
-- 카드 요청 하나가 Claude를 최대 12초 기다린다.
+- 카드 요청 하나가 Claude를 최대 25초 기다린다.
 
 | 후보 | 맞는 점 | 걸리는 점 |
 |---|---|---|
