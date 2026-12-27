@@ -54,7 +54,7 @@ COMMON_SYSTEM_PROMPT = """
 
 # Haiku overlooks rules in the middle of a long system prompt and keeps to what stands at the end of
 # the request, so the ones it broke most often stand there. It had told a visitor of the wit of a
-# fox who is only in an example.
+# fox who is only in an example, and named another, who listens before sleep, after a kitchen light.
 ONLY_THEIR_ANSWERS = (
     "지시문의 예시는 다른 사람의 이야기입니다. "
     "이 사람의 답으로 말할 수 있는 것은 <user_answers>에 적힌 것뿐입니다."
@@ -62,6 +62,7 @@ ONLY_THEIR_ANSWERS = (
 CARD_REMINDER = f"""
 쓰면서 지킬 것:
 - {ONLY_THEIR_ANSWERS}
+- 장면에 넣는 장소와 물건은 이 사람이 답한 순간에 있을 만한 것으로 새로 고릅니다. 답에 없는데 예시에만 나온 장소와 물건은 쓰지 않습니다.
 - 별명에는 이 사람의 답에 나온 사물이나 순간을 넣습니다. '수집가', '탐험가', '탐정', '감별사', '담당', '지킴이'로 끝내지 않습니다.
 - highlight는 110자 안에서 끝냅니다.
 """.strip()
