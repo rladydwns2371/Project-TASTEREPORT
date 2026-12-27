@@ -1,13 +1,8 @@
-import asyncio
-
 from fastapi.testclient import TestClient
 
 from app.api.routes.catalog import get_itunes_provider, get_wikidata_provider
-from app.core.config import Settings
 from app.main import app
-from app.providers.errors import CatalogProviderUnavailableError
-from app.providers.itunes import ItunesMusicProvider
-from app.providers.wikidata import WikidataMovieProvider
+from app.providers.errors import CatalogProviderRateLimitError, CatalogProviderUnavailableError
 from app.schemas.catalog import (
     CatalogAttribution,
     CatalogImageCredit,
@@ -18,7 +13,22 @@ from app.schemas.catalog import (
 client = TestClient(app)
 
 
+def wikidata_attribution() -> CatalogAttribution:
+    return CatalogAttribution(
+        provider="wikidata",
+        label="Wikidata · Wikimedia Commons",
+        notice="영화 정보는 CC0 Wikidata를 사용합니다.",
+        url="https://www.wikidata.org/",
+    )
+
+
 class FakeMovieProvider:
+    def search_index(self, query: str) -> CatalogSearchResponse:
+        assert query == "괴"
+        return CatalogSearchResponse(
+            items=[], page=1, has_more=True, attribution=wikidata_attribution()
+        )
+
     async def search(self, query: str, page: int) -> CatalogSearchResponse:
         assert query == "괴물"
         assert page == 1
@@ -42,18 +52,18 @@ class FakeMovieProvider:
             ],
             page=1,
             has_more=False,
-            attribution=CatalogAttribution(
-                provider="wikidata",
-                label="Wikidata · Wikimedia Commons",
-                notice="영화 정보는 CC0 Wikidata를 사용합니다.",
-                url="https://www.wikidata.org/",
-            ),
+            attribution=wikidata_attribution(),
         )
 
 
 class UnavailableMovieProvider:
     async def search(self, query: str, page: int) -> CatalogSearchResponse:
         raise CatalogProviderUnavailableError
+
+
+class RateLimitedMovieProvider:
+    async def search(self, query: str, page: int) -> CatalogSearchResponse:
+        raise CatalogProviderRateLimitError(retry_after=14)
 
 
 class FakeMusicProvider:
@@ -100,6 +110,19 @@ def test_search_movies_maps_provider_response() -> None:
     assert payload["attribution"]["provider"] == "wikidata"
 
 
+def test_index_scope_accepts_a_single_letter() -> None:
+    app.dependency_overrides[get_wikidata_provider] = lambda: FakeMovieProvider()
+    try:
+        response = client.get(
+            "/api/catalog/movies/search", params={"query": "괴", "scope": "index"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["has_more"] is True
+
+
 def test_search_movies_maps_provider_failure_safely() -> None:
     app.dependency_overrides[get_wikidata_provider] = lambda: UnavailableMovieProvider()
     try:
@@ -109,6 +132,19 @@ def test_search_movies_maps_provider_failure_safely() -> None:
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "CATALOG_PROVIDER_UNAVAILABLE"
+
+
+def test_rate_limit_tells_the_client_when_to_retry() -> None:
+    app.dependency_overrides[get_wikidata_provider] = lambda: RateLimitedMovieProvider()
+    try:
+        response = client.get("/api/catalog/movies/search", params={"query": "괴물"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "14"
+    assert response.json()["error"]["code"] == "RATE_LIMITED"
+    assert response.json()["error"]["retry_after"] == 14
 
 
 def test_search_music_maps_provider_response() -> None:
@@ -128,90 +164,6 @@ def test_search_music_maps_provider_response() -> None:
     assert payload["attribution"]["provider"] == "itunes"
 
 
-def test_catalog_search_rejects_short_query() -> None:
-    response = client.get("/api/catalog/music/search", params={"query": "a", "entity": "track"})
+def test_catalog_search_rejects_an_empty_query() -> None:
+    response = client.get("/api/catalog/music/search", params={"query": "", "entity": "track"})
     assert response.status_code == 422
-
-
-def test_movie_ranking_prefers_widely_documented_exact_title() -> None:
-    obscure_short = {
-        "title": "Interstellar",
-        "original_titles": [],
-        "countries": [],
-        "sitelinks": 3,
-    }
-    feature_film = {
-        "title": "Interstellar",
-        "original_titles": [],
-        "countries": [],
-        "sitelinks": 180,
-    }
-
-    assert WikidataMovieProvider._rank_detail(
-        "Interstellar", feature_film
-    ) > WikidataMovieProvider._rank_detail("Interstellar", obscure_short)
-
-
-def test_track_filter_rejects_obvious_piano_and_mr_versions() -> None:
-    assert ItunesMusicProvider._is_obvious_non_original(
-        {
-            "trackName": "잠깐 시간 될까",
-            "artistName": "PRUJI M",
-            "collectionName": "K-POP PIANO 10",
-        }
-    )
-    assert ItunesMusicProvider._is_obvious_non_original(
-        {
-            "trackName": "잠깐 시간 될까 (97050)",
-            "artistName": "KY Noraebang",
-            "collectionName": "Pleasant Rock Music MR",
-        }
-    )
-    assert not ItunesMusicProvider._is_obvious_non_original(
-        {
-            "trackName": "Ordinary Confession",
-            "artistName": "LEE Mujin",
-            "collectionName": "Ordinary Confession - Single",
-        }
-    )
-
-
-def test_korean_artist_rank_prefers_korean_catalog_signals() -> None:
-    beo = CatalogItem(
-        provider="itunes",
-        provider_id="1512019109",
-        item_type="artist",
-        title="BE'O",
-        subtitle="K-Pop",
-    )
-    unrelated_bo = CatalogItem(
-        provider="itunes",
-        provider_id="1561609994",
-        item_type="artist",
-        title="Bo",
-        subtitle="Hip-Hop/Rap",
-    )
-    assert ItunesMusicProvider._korean_artist_rank(beo) < ItunesMusicProvider._korean_artist_rank(
-        unrelated_bo
-    )
-
-
-def test_korean_wikipedia_search_recovers_linked_movie_ids(monkeypatch) -> None:
-    provider = WikidataMovieProvider(Settings())
-
-    async def fake_request(*args, **kwargs):
-        return {
-            "query": {
-                "pages": [
-                    {"title": "비긴 어게인 (영화)", "pageprops": {"wikibase_item": "Q2935739"}},
-                    {"title": "Lost Stars", "pageprops": {"wikibase_item": "Q17399692"}},
-                    {"title": "항목 없음"},
-                ]
-            }
-        }
-
-    monkeypatch.setattr(provider, "_request_json", fake_request)
-    assert asyncio.run(provider._search_korean_wikipedia("비긴 어게인")) == {
-        "Q2935739": "비긴 어게인",
-        "Q17399692": "Lost Stars",
-    }

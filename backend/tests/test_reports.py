@@ -1,15 +1,29 @@
+import asyncio
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.routes.reports import get_analysis_provider
+from app.core.config import Settings
 from app.main import app
-from app.providers.ai_errors import AnalysisTimeoutError
+from app.providers.ai_errors import (
+    AnalysisInvalidOutputError,
+    AnalysisNotConfiguredError,
+    AnalysisTimeoutError,
+)
+from app.providers.claude import ClaudeAnalysisProvider
+from app.providers.errors import CatalogProviderUnavailableError
+from app.providers.wikidata import WikidataMovieProvider
+from app.schemas.catalog import CatalogItem
 from app.schemas.reports import (
     AnalyzeRequest,
+    MovieCard,
     MovieCardReport,
+    MusicCard,
     RecommendationDraft,
     RecommendationResponse,
 )
-from app.services.report_analysis import build_analysis_payload, validate_report_domain
+from app.services.report_analysis import build_analysis_payload, to_report
 
 client = TestClient(app)
 
@@ -123,6 +137,14 @@ def test_movie_report_route_preserves_contract() -> None:
     assert len(response.json()["axes"]) == 5
 
 
+class NotConfiguredAnalysisProvider:
+    async def analyze(self, request: AnalyzeRequest) -> MovieCardReport:
+        raise AnalysisNotConfiguredError
+
+    async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
+        raise AnalysisNotConfiguredError
+
+
 def test_analysis_timeout_returns_immediate_fallback() -> None:
     app.dependency_overrides[get_analysis_provider] = lambda: TimeoutAnalysisProvider()
     try:
@@ -133,6 +155,20 @@ def test_analysis_timeout_returns_immediate_fallback() -> None:
         app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json()["generated_by"] == "fallback"
+    assert response.json()["fallback_reason"] == "timeout"
+
+
+def test_missing_key_is_reported_as_not_worth_retrying() -> None:
+    app.dependency_overrides[get_analysis_provider] = lambda: NotConfiguredAnalysisProvider()
+    body = {"theme": "movie", "answers": movie_answers()}
+    try:
+        card = client.post("/api/reports/movie/analyze", json=body)
+        recommendations = client.post("/api/reports/movie/recommendations", json=body)
+    finally:
+        app.dependency_overrides.clear()
+    assert card.json()["fallback_reason"] == "not_configured"
+    assert recommendations.json()["retryable"] is False
+    assert recommendations.json()["items"] == []
 
 
 def test_recommendations_are_a_separate_partial_response() -> None:
@@ -159,9 +195,7 @@ def test_recommendation_draft_accepts_short_candidate_list_for_correction() -> N
         "genre": "팝",
         "display_title": "좋은 날",
     }
-    draft = RecommendationDraft.model_validate(
-        {"input_market": "korea", "candidates": [candidate]}
-    )
+    draft = RecommendationDraft.model_validate({"input_market": "korea", "candidates": [candidate]})
     assert len(draft.candidates) == 1
 
 
@@ -184,9 +218,110 @@ def test_prompt_payload_keeps_question_roles_without_duplicate_catalog_block() -
     assert "recent_positive_preference" in prompt
 
 
-def test_validated_ai_report_always_has_claude_provenance() -> None:
-    request = AnalyzeRequest.model_validate({"theme": "movie", "answers": movie_answers()})
-    report = movie_report()
-    report.generated_by = "fallback"
-    validated = validate_report_domain(request, report)
-    assert validated.generated_by == "claude"
+def movie_request() -> AnalyzeRequest:
+    return AnalyzeRequest.model_validate({"theme": "movie", "answers": movie_answers()})
+
+
+def test_provenance_is_set_by_the_server_and_hidden_from_the_model() -> None:
+    for card_type in (MovieCard, MusicCard):
+        assert not {"generated_by", "fallback_reason"} & set(card_type.model_fields)
+    report = to_report(movie_request(), movie_report())
+    assert report.generated_by == "claude"
+    assert report.fallback_reason is None
+
+
+def test_card_citing_an_unknown_question_is_rejected() -> None:
+    card = movie_report()
+    card.evidence[0].question_id = "movie_made_up"
+    with pytest.raises(AnalysisInvalidOutputError):
+        to_report(movie_request(), card)
+
+
+def test_typed_in_title_is_accepted_and_kept_in_the_prompt() -> None:
+    answers = movie_answers()
+    answers[1]["contents"] = [
+        {
+            "provider": "manual",
+            "provider_id": "manual:우리집-홈비디오",
+            "item_type": "movie",
+            "title": "우리집 홈비디오",
+        }
+    ]
+    response = client.post(
+        "/api/reports/movie/analyze", json={"theme": "movie", "answers": answers}
+    )
+    assert response.status_code == 200
+    request = AnalyzeRequest.model_validate({"theme": "movie", "answers": answers})
+    assert '"provider": "manual"' in build_analysis_payload(request)
+
+
+def draft(*titles: str, market: str = "global") -> RecommendationDraft:
+    return RecommendationDraft.model_validate(
+        {
+            "input_market": market,
+            "candidates": [
+                {
+                    "title": title,
+                    "creator": "모델이 적은 감독",
+                    "release_year": 2000,
+                    "reason": "답변에 담긴 여운과 잘 이어져요.",
+                    "origin": "global",
+                    "genre": "드라마",
+                    "display_title": title,
+                }
+                for title in titles
+            ],
+        }
+    )
+
+
+def film(item_id: str, title: str) -> CatalogItem:
+    return CatalogItem(
+        provider="wikidata",
+        provider_id=item_id,
+        item_type="movie",
+        title=title,
+        original_title=f"{title} (original)",
+        detail="카탈로그의 감독",
+        release_year=2016,
+        external_url=f"https://www.wikidata.org/wiki/{item_id}",
+    )
+
+
+def verify(settings: Settings, suggestions: RecommendationDraft) -> RecommendationResponse:
+    provider = ClaudeAnalysisProvider(settings)
+    return asyncio.run(provider._verify_recommendations(movie_request(), suggestions))
+
+
+def test_recommendations_use_catalog_facts_and_skip_picked_or_unknown_films(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fake_verify(self, candidates):
+        found = {
+            "이미 고른 영화": film("Q1", "이미 고른 영화"),  # the user picked Q1
+            "인생 영화": film("Q9", "인생 영화"),  # same title as a picked film
+            "컨택트": film("Q2", "컨택트"),
+            "Arrival": film("Q2", "컨택트"),  # the same film suggested twice
+        }
+        return [found.get(candidate.titles[0]) for candidate in candidates]
+
+    monkeypatch.setattr(WikidataMovieProvider, "verify", fake_verify)
+    result = verify(
+        settings, draft("이미 고른 영화", "인생 영화", "컨택트", "Arrival", "지어낸 영화")
+    )
+    assert [item.display_title for item in result.items] == ["컨택트"]
+    assert result.items[0].creator == "카탈로그의 감독"
+    assert result.items[0].release_year == 2016
+    assert result.complete is False
+
+
+def test_recommendations_are_not_shown_when_they_cannot_be_checked(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken_verify(self, candidates):
+        raise CatalogProviderUnavailableError
+
+    monkeypatch.setattr(WikidataMovieProvider, "verify", broken_verify)
+    result = verify(settings, draft("컨택트"))
+    assert result.items == []
+    assert result.retryable is True

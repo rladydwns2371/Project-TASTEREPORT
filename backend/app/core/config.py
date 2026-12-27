@@ -1,6 +1,9 @@
+import re
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_CONTACT = re.compile(r"https?://\S+|[^\s@()]+@[^\s@()]+\.[^\s@()]+")
 
 
 class Settings(BaseSettings):
@@ -23,6 +26,12 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.frontend_origins.split(",") if origin.strip()]
+
+    @property
+    def wikimedia_contact_configured(self) -> bool:
+        """Wikimedia allows 200 requests a minute with a contact in the UA, and 10 without."""
+        user_agent = self.wikimedia_user_agent
+        return bool(_CONTACT.search(user_agent)) and "your-project.example" not in user_agent
 
 
 @lru_cache

@@ -31,7 +31,8 @@ MUSIC_ROLES = {
 
 
 class AnswerContent(BaseModel):
-    provider: Literal["wikidata", "itunes"]
+    # `manual` is a title the user typed because the catalog was down or did not have it.
+    provider: Literal["wikidata", "itunes", "manual"]
     provider_id: str = Field(min_length=1, max_length=100)
     item_type: Literal["movie", "artist", "track"]
     title: str = Field(min_length=1, max_length=200)
@@ -93,9 +94,20 @@ class CardCharacter(BaseModel):
     visual_id: Literal["cat", "fox", "robot", "alien", "bear", "unicorn"]
 
 
-class MovieCardReport(BaseModel):
-    theme: Literal["movie"] = "movie"
+FallbackReason = Literal[
+    "not_configured", "timeout", "rate_limited", "unavailable", "invalid_output"
+]
+
+
+class ReportProvenance(BaseModel):
+    """Where the card came from. Set by the server and never part of the model's schema."""
+
     generated_by: Literal["claude", "fallback"] = "claude"
+    fallback_reason: FallbackReason | None = None
+
+
+class MovieCard(BaseModel):
+    theme: Literal["movie"] = "movie"
     score: int = Field(ge=0, le=100)
     grade: str = Field(min_length=1, max_length=10)
     character: CardCharacter
@@ -107,9 +119,8 @@ class MovieCardReport(BaseModel):
     palette_id: Literal["electric_blue", "coral_night", "lime_cinema", "violet_dusk"]
 
 
-class MusicCardReport(BaseModel):
+class MusicCard(BaseModel):
     theme: Literal["music"] = "music"
-    generated_by: Literal["claude", "fallback"] = "claude"
     character: CardCharacter
     one_liner: str = Field(min_length=10, max_length=100)
     rarity_percent: int = Field(ge=1, le=50)
@@ -125,10 +136,18 @@ class MusicCardReport(BaseModel):
     energy_reason: str = Field(min_length=5, max_length=100)
 
     @model_validator(mode="after")
-    def validate_energy_balance(self) -> "MusicCardReport":
+    def validate_energy_balance(self) -> "MusicCard":
         if self.teto_percent + self.egen_percent != 100:
             raise ValueError("teto_percent and egen_percent must total 100")
         return self
+
+
+class MovieCardReport(MovieCard, ReportProvenance):
+    """Movie card as returned by the API."""
+
+
+class MusicCardReport(MusicCard, ReportProvenance):
+    """Music card as returned by the API."""
 
 
 class RecommendationCandidate(BaseModel):
@@ -166,6 +185,8 @@ class RecommendationResponse(BaseModel):
     items: list[VerifiedRecommendation] = Field(default_factory=list, max_length=3)
     complete: bool
     message: str | None = Field(default=None, max_length=200)
+    # False when asking again cannot help, for example without an API key.
+    retryable: bool = True
 
 
 ReportResponse = MovieCardReport | MusicCardReport

@@ -13,7 +13,7 @@ from app.schemas.reports import (
     MusicCardReport,
     RecommendationResponse,
 )
-from app.services.report_analysis import build_fallback_report
+from app.services.fallback_report import build_fallback_report
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -43,7 +43,7 @@ async def analyze_report(
         return await provider.analyze(request)
     except AnalysisError as exc:
         logger.warning("Card analysis fallback theme=%s error=%s", theme, type(exc).__name__)
-        return build_fallback_report(request)
+        return build_fallback_report(request, exc.reason)
 
 
 @router.post("/{theme}/recommendations", response_model=RecommendationResponse)
@@ -58,13 +58,14 @@ async def recommend_report(
         return await provider.recommend(request)
     except AnalysisError as exc:
         logger.warning("Recommendations unavailable theme=%s error=%s", theme, type(exc).__name__)
-        message = (
-            "AI 연결 설정을 확인하지 못해 추천을 만들지 못했어요."
-            if type(exc).__name__ == "AnalysisNotConfiguredError"
-            else "추천을 잠시 준비하지 못했어요. 다시 시도해 주세요."
-        )
+        is_configured = exc.reason != "not_configured"
         return RecommendationResponse(
             items=[],
             complete=False,
-            message=message,
+            message=(
+                "추천을 잠시 준비하지 못했어요. 다시 시도해 주세요."
+                if is_configured
+                else "지금은 AI 추천이 연결되어 있지 않아요."
+            ),
+            retryable=is_configured,
         )

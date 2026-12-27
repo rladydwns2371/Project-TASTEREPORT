@@ -15,6 +15,8 @@ class CatalogItem(BaseModel):
     provider_id: str
     item_type: Literal["movie", "artist", "track"]
     title: str
+    # Title in the original release language when `title` is the Korean one.
+    original_title: str | None = None
     subtitle: str | None = None
     detail: str | None = None
     release_year: int | None = None

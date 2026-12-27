@@ -1,8 +1,5 @@
-import asyncio
 import logging
-import re
 import time
-import unicodedata
 
 from anthropic import (
     APIConnectionError,
@@ -13,6 +10,7 @@ from anthropic import (
 )
 
 from app.core.config import Settings
+from app.core.text import clip
 from app.prompts.common import COMMON_SYSTEM_PROMPT
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
@@ -24,18 +22,22 @@ from app.providers.ai_errors import (
     AnalysisTimeoutError,
     AnalysisUnavailableError,
 )
+from app.providers.errors import CatalogProviderError
 from app.providers.itunes import ItunesMusicProvider
+from app.providers.matching import TitleCandidate, normalize_title
 from app.providers.wikidata import WikidataMovieProvider
+from app.schemas.catalog import CatalogItem
 from app.schemas.reports import (
     AnalyzeRequest,
-    MovieCardReport,
-    MusicCardReport,
+    MovieCard,
+    MusicCard,
+    RecommendationCandidate,
     RecommendationDraft,
     RecommendationResponse,
     ReportResponse,
     VerifiedRecommendation,
 )
-from app.services.report_analysis import build_analysis_payload, validate_report_domain
+from app.services.report_analysis import build_analysis_payload, to_report
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +58,7 @@ class ClaudeAnalysisProvider:
     async def analyze(self, request: AnalyzeRequest) -> ReportResponse:
         client = self._client()
         started_at = time.perf_counter()
-        output_model = MovieCardReport if request.theme == "movie" else MusicCardReport
+        output_model = MovieCard if request.theme == "movie" else MusicCard
         theme_prompt = MOVIE_PROMPT if request.theme == "movie" else MUSIC_PROMPT
         try:
             response = await client.messages.parse(
@@ -68,8 +70,11 @@ class ClaudeAnalysisProvider:
                 output_format=output_model,
             )
             if response.parsed_output is None:
+                logger.warning(
+                    "Empty card output theme=%s stop_reason=%s", request.theme, response.stop_reason
+                )
                 raise AnalysisInvalidOutputError("empty structured output")
-            report = validate_report_domain(request, response.parsed_output)
+            report = to_report(request, response.parsed_output)
             logger.info(
                 "Claude card generated theme=%s model=%s duration_seconds=%.2f input_tokens=%d output_tokens=%d",
                 request.theme,
@@ -199,99 +204,93 @@ class ClaudeAnalysisProvider:
     async def _verify_recommendations(
         self, request: AnalyzeRequest, draft: RecommendationDraft
     ) -> RecommendationResponse:
-        selected = {
-            _normalize(content.title) for answer in request.answers for content in answer.contents
-        }
-
-        async def verify_movie(index: int) -> VerifiedRecommendation | None:
-            candidate = draft.candidates[index]
-            result = await WikidataMovieProvider(self.settings).search(candidate.title, 1)
-            match = next(
-                (
-                    item
-                    for item in result.items
-                    if _same_title(item.title, candidate.title)
-                    or _same_title(item.subtitle or "", candidate.title)
-                ),
-                None,
-            )
-            if match is None or _normalize(match.title) in selected:
-                return None
-            credit = match.image_credit
-            return VerifiedRecommendation(
-                title=match.title,
-                creator=match.detail,
-                release_year=match.release_year,
-                reason=candidate.reason,
-                origin=candidate.origin,
-                genre=candidate.genre,
-                display_title=match.title,
-                image_url=str(match.image_url) if match.image_url else None,
-                external_url=str(match.external_url) if match.external_url else None,
-                image_credit_label=f"{credit.creator} · {credit.license}" if credit else None,
-                image_credit_url=str(credit.source_url) if credit else None,
-            )
-
-        async def verify_track(index: int) -> VerifiedRecommendation | None:
-            candidate = draft.candidates[index]
-            query = f"{candidate.title} {candidate.creator or ''}".strip()
-            result = await ItunesMusicProvider(self.settings).search(query, "track", 25)
-            match = next(
-                (item for item in result.items if _same_title(item.title, candidate.title)),
-                None,
-            )
-            if match is None or _normalize(match.title) in selected:
-                return None
-            return VerifiedRecommendation(
-                title=match.title,
-                creator=match.subtitle,
-                release_year=match.release_year,
-                reason=candidate.reason,
-                origin=candidate.origin,
-                genre=candidate.genre,
-                display_title=(
-                    candidate.display_title if candidate.origin == "korea" else match.title
-                ),
-                image_url=str(match.image_url) if match.image_url else None,
-                external_url=str(match.external_url) if match.external_url else None,
-                image_credit_label="Album artwork · Apple iTunes",
-                image_credit_url=str(match.external_url) if match.external_url else None,
-            )
-
+        """Keep only suggestions that exist in a real catalog and that the user did not pick."""
+        candidates = draft.candidates
         if draft.input_market != "mixed":
-            draft.candidates.sort(key=lambda item: item.origin != draft.input_market)
-        verifier = verify_movie if request.theme == "movie" else verify_track
-        candidates = await asyncio.gather(
-            *(verifier(index) for index in range(len(draft.candidates))), return_exceptions=True
-        )
-        verified: list[VerifiedRecommendation] = []
-        seen: set[str] = set()
-        for candidate in candidates:
-            if isinstance(candidate, BaseException) or candidate is None:
+            candidates = [item for item in candidates if item.origin == draft.input_market]
+        lookups = [
+            TitleCandidate(
+                titles=tuple(dict.fromkeys((item.title, item.display_title))),
+                creator=item.creator,
+                release_year=item.release_year,
+            )
+            for item in candidates
+        ]
+        try:
+            matches = (
+                await WikidataMovieProvider(self.settings).verify(lookups)
+                if request.theme == "movie"
+                else await ItunesMusicProvider(self.settings).verify(lookups)
+            )
+        except CatalogProviderError as exc:
+            logger.warning(
+                "Recommendation check unavailable theme=%s error=%s",
+                request.theme,
+                type(exc).__name__,
+            )
+            return RecommendationResponse(
+                items=[],
+                complete=False,
+                message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+            )
+
+        contents = [content for answer in request.answers for content in answer.contents]
+        picked_ids = {(content.provider, content.provider_id) for content in contents}
+        seen_titles = {normalize_title(content.title) for content in contents}
+        items: list[VerifiedRecommendation] = []
+        for candidate, match in zip(candidates, matches, strict=True):
+            if match is None or (match.provider, match.provider_id) in picked_ids:
                 continue
-            key = _normalize(candidate.title)
-            if key in seen:
+            titles = {
+                key
+                for title in (match.title, match.original_title)
+                if title and (key := normalize_title(title))
+            }
+            if titles & seen_titles:
                 continue
-            seen.add(key)
-            verified.append(candidate)
-        if draft.input_market != "mixed":
-            verified = [item for item in verified if item.origin == draft.input_market]
-        items = verified[:3]
+            seen_titles |= titles
+            items.append(_to_recommendation(candidate, match))
+
+        items = items[:3]
+        if len(items) == 3:
+            return RecommendationResponse(items=items, complete=True)
         return RecommendationResponse(
             items=items,
-            complete=len(items) == 3,
-            message=None if len(items) == 3 else "확인 가능한 추천만 먼저 보여드려요.",
+            complete=False,
+            message=(
+                "실제로 있는지 확인된 작품만 먼저 보여드려요."
+                if items
+                else "이번에는 실제로 확인되는 추천작이 없었어요. 다시 받아볼까요?"
+            ),
         )
 
 
-def _normalize(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value).casefold()
-    normalized = re.sub(r"\([^)]*\)|\[[^]]*]", "", normalized)
-    return re.sub(r"[^0-9a-z가-힣]", "", normalized)
-
-
-def _same_title(left: str, right: str) -> bool:
-    return _normalize(left) == _normalize(right)
+def _to_recommendation(
+    candidate: RecommendationCandidate, match: CatalogItem
+) -> VerifiedRecommendation:
+    """Facts come from the catalog. Only the reason, origin and genre come from the model."""
+    if match.item_type == "movie":
+        credit = match.image_credit
+        creator = match.detail
+        credit_label = clip(f"{credit.creator} · {credit.license}", 300) if credit else None
+        credit_url = str(credit.source_url) if credit else None
+    else:
+        creator = match.subtitle
+        credit_label = "Apple iTunes" if match.image_url else None
+        credit_url = str(match.external_url) if match.image_url and match.external_url else None
+    return VerifiedRecommendation(
+        title=clip(match.original_title or match.title, 120),
+        display_title=clip(match.title, 120),
+        creator=clip(creator, 120) if creator else None,
+        release_year=match.release_year,
+        reason=candidate.reason,
+        origin=candidate.origin,
+        genre=candidate.genre,
+        image_url=str(match.image_url) if match.image_url else None,
+        external_url=str(match.external_url) if match.external_url else None,
+        image_credit_label=credit_label,
+        image_credit_url=credit_url,
+    )
 
 
 def _recommendation_issues(request: AnalyzeRequest, draft: RecommendationDraft) -> list[str]:
