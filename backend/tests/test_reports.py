@@ -277,14 +277,14 @@ def test_numbers_that_follow_from_others_are_worked_out_by_the_server() -> None:
     assert (music.teto_percent, music.egen_percent) == (22, 78)
 
 
-def stand_in_for_claude(monkeypatch: pytest.MonkeyPatch, answer: httpx2.Response) -> list[Any]:
-    """Let the real SDK send its request to `answer`, and return what it sent."""
+def stand_in_for_claude(monkeypatch: pytest.MonkeyPatch, *answers: httpx2.Response) -> list[Any]:
+    """Give the real SDK these answers, the last one again and again. Returns what it sent."""
     sent: list[Any] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         waits = request.extensions["timeout"]["read"]
         sent.append(json.loads(request.content) | {"waits_seconds": waits})
-        return answer
+        return answers[min(len(sent), len(answers)) - 1]
 
     def client(**options: Any) -> AsyncAnthropic:
         transport = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
@@ -294,18 +294,26 @@ def stand_in_for_claude(monkeypatch: pytest.MonkeyPatch, answer: httpx2.Response
     return sent
 
 
-def answer_with_a_card() -> httpx2.Response:
+def answer_with(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
     message = {
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
         "model": "claude-haiku-5-5",
-        "content": [{"type": "text", "text": movie_card().model_dump_json()}],
-        "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": stop_reason,
         "stop_sequence": None,
         "usage": {"input_tokens": 1, "output_tokens": 1},
     }
     return httpx2.Response(200, json=message)
+
+
+def answer_with_a_card() -> httpx2.Response:
+    return answer_with(movie_card().model_dump_json())
+
+
+def answer_that_was_cut_off() -> httpx2.Response:
+    return answer_with(movie_card().model_dump_json()[:200], "max_tokens")
 
 
 def test_a_card_from_claude_becomes_the_report(
@@ -321,6 +329,71 @@ def test_a_card_from_claude_becomes_the_report(
     # The model writes in this order: what it read, what it found, and only then the name.
     fields = list(sent[0]["output_config"]["format"]["schema"]["properties"])
     assert fields.index("evidence") < fields.index("highlight") < fields.index("character")
+
+
+@pytest.mark.parametrize(
+    ("model", "thinking"),
+    [("claude-haiku-5-5", {"type": "disabled"}), ("claude-sonnet-5-6", None)],
+)
+def test_haiku_writes_right_away_and_sonnet_is_not_told_to(
+    model: str, thinking: dict[str, str] | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Haiku thought until the card was cut off. Sonnet 5.6 rejects a request to stop thinking."""
+    settings = Settings(_env_file=None, anthropic_api_key="test-key", anthropic_model=model)
+    sent = stand_in_for_claude(monkeypatch, answer_with_a_card())
+    asyncio.run(ClaudeAnalysisProvider(settings).analyze(movie_request()))
+    assert (sent[0]["model"], sent[0].get("thinking")) == (model, thinking)
+
+
+def test_a_broken_card_is_asked_for_once_more(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = ClaudeAnalysisProvider(settings)
+    sent = stand_in_for_claude(monkeypatch, answer_that_was_cut_off(), answer_with_a_card())
+    assert asyncio.run(provider.analyze(movie_request())).character.name == "엔딩 수집가"
+    assert len(sent) == 2
+
+    sent = stand_in_for_claude(monkeypatch, answer_that_was_cut_off())
+    with pytest.raises(AnalysisInvalidOutputError):
+        asyncio.run(provider.analyze(movie_request()))
+    assert len(sent) == 2
+
+
+def test_the_time_limit_covers_both_tries(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The screen promises 25 seconds for the card, not for each request behind it."""
+    calls: list[float] = []
+
+    async def slow(*_: object) -> MovieCard:
+        calls.append(0.06)
+        await asyncio.sleep(0.06)
+        raise AnalysisInvalidOutputError
+
+    monkeypatch.setattr(claude, "TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(ClaudeAnalysisProvider, "_ask", slow)
+    with pytest.raises(AnalysisTimeoutError):
+        asyncio.run(ClaudeAnalysisProvider(settings).analyze(movie_request()))
+    assert len(calls) == 2
+
+
+def test_the_first_suggestions_are_kept_when_better_ones_do_not_come(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two are fewer than asked for, so Claude is asked again. That answer is cut off."""
+    first = draft("컨택트", "패터슨")
+    sent = stand_in_for_claude(
+        monkeypatch, answer_with(first.model_dump_json()), answer_that_was_cut_off()
+    )
+    checked: list[RecommendationDraft] = []
+
+    async def check(_: object, __: AnalyzeRequest, suggestions: RecommendationDraft):
+        checked.append(suggestions)
+        return RecommendationResponse(complete=False)
+
+    monkeypatch.setattr(ClaudeAnalysisProvider, "_verify_recommendations", check)
+    asyncio.run(ClaudeAnalysisProvider(settings).recommend(movie_request()))
+    assert (len(sent), checked) == (2, [first])
 
 
 def test_limits_registered_for_the_earlier_card_do_not_cut_this_one(
