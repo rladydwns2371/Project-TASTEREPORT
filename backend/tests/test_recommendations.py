@@ -1,5 +1,4 @@
 import asyncio
-import json
 import re
 from collections.abc import Sequence
 
@@ -234,6 +233,22 @@ def test_claude_chooses_from_films_that_exist_and_are_new(
     assert result.items[0].title == "마더 (original)"
 
 
+def test_one_odd_entry_does_not_cost_the_others(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Haiku once left the Korean title of the eighth film empty, and all ten were asked for again."""
+    known = {title: film(f"Q{n}", title) for n, title in enumerate(("가", "나", "다", "라"), 20)}
+    film_catalog(monkeypatch, **known)
+    named = films(*known)
+    named.first.display_title, named.second.release_year = "", 0
+    named.tenth.title = named.tenth.display_title = " "
+    picks = choices(*known)
+    picks.first.reason, picks.second.genre = "", "장르" * 30
+    result, asked = recommend(settings, monkeypatch, named, picks)
+    assert listed(asked[1]) == ["가", "나", "다", "라"]
+    assert (shown(result), len(asked)) == (["다", "라"], 2)
+
+
 def test_claude_is_asked_for_more_when_too_few_films_are_left(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -245,7 +260,7 @@ def test_claude_is_asked_for_more_when_too_few_films_are_left(
     )
     assert (shown(result), result.complete, result.message) == (["라", "나", "가"], True, None)
     first, second, last = asked
-    assert first.endswith("같은 시리즈까지 빼고 적습니다: 인생 영화")
+    assert first.endswith("빼고 적습니다: 인생 영화")
     assert "인생 영화, 가, 지어낸 영화 0, 지어낸 영화 1" in second
     assert listed(last) == ["가", "나", "다", "라"]
 
@@ -405,11 +420,9 @@ def test_a_short_list_can_be_explained_from_the_outside(
 ) -> None:
     known = {title: film(f"Q{n}", title) for n, title in enumerate(("가", "나", "다"), 20)}
     film_catalog(monkeypatch, **known)
-    too_long = films().model_dump()
-    too_long["first"]["title"] = "가" * 200
     stand_in_for_claude(
         monkeypatch,
-        answer_with(json.dumps(too_long)),
+        answer_with(films("가").model_dump_json()[:200], "max_tokens"),
         answer_with(films("가").model_dump_json()),
         answer_with(films("나", "다").model_dump_json()),
         answer_with(choices("가").model_dump_json()),
@@ -425,7 +438,7 @@ def test_a_short_list_can_be_explained_from_the_outside(
     assert len(response.json()["items"]) == 1
     steps = re.findall(r'(\w+);dur=\d+;desc="([^"]*)"', response.headers["server-timing"])
     assert steps == [
-        ("claude", "invalid first.title.string_too_long"),
+        ("claude", "invalid json_invalid"),
         ("claude", "1 tokens"),
         ("catalog", "1 of 10 films found, 1 to choose from"),
         ("claude", "1 tokens"),

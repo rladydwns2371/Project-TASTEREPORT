@@ -163,21 +163,22 @@ Origin = Literal["korea", "global"]
 
 
 # The drafts ask for a fixed number of works with one field each. The schema of a list cannot ask for
-# ten, and Claude mostly stopped at three. It cannot leave out a field.
+# ten, and Claude mostly stopped at three. It cannot leave out a field. They set no limits, because
+# one empty title would cost the other nine. The server passes over what it cannot use.
 
 
 class FilmIdea(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
-    display_title: str = Field(min_length=1, max_length=120)
+    title: str
+    display_title: str
     # Required, though they can be null: the model may skip a field that has a default, and
     # without the director and the year two films with the same title cannot be told apart.
-    creator: str | None = Field(max_length=120)
-    release_year: int | None = Field(ge=1800, le=2200)
+    creator: str | None
+    release_year: int | None
 
 
 class FilmDraft(BaseModel):
     # Written first, so the films follow from it.
-    clue: str = Field(max_length=200)
+    clue: str
     first: FilmIdea
     second: FilmIdea
     third: FilmIdea
@@ -195,7 +196,7 @@ class FilmDraft(BaseModel):
 
 
 class ArtistIdea(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: str
     origin: Origin
 
 
@@ -223,13 +224,13 @@ class ArtistDraft(BaseModel):
 
 class Choice(BaseModel):
     number: int
-    title: str = Field(min_length=1, max_length=200)
-    reason: str = Field(min_length=5, max_length=120)
-    genre: str = Field(min_length=1, max_length=50)
+    title: str
+    reason: str
+    genre: str
 
 
 class ChoiceDraft(BaseModel):
-    """One more than the page shows, in case one of them is not on the list."""
+    """One more than the page shows, in case one of them cannot be used."""
 
     first: Choice
     second: Choice

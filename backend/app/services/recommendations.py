@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.core.text import clip
@@ -34,6 +34,7 @@ from app.schemas.reports import (
     Choice,
     ChoiceDraft,
     FilmDraft,
+    FilmIdea,
     Origin,
     VerifiedRecommendation,
 )
@@ -84,7 +85,10 @@ async def suggest(
     for choice in draft.choices:
         if (candidate := _find_choice(choice, listed)) is None:
             continue
-        item = _to_recommendation(candidate, choice)
+        try:
+            item = _to_recommendation(candidate, choice)
+        except ValidationError:  # no reason, or one that does not fit the page
+            continue
         by_the_same = [one for one in (*chosen, *others) if one.creator == item.creator]
         if any(one.display_title == item.display_title for one in by_the_same):
             continue
@@ -108,12 +112,9 @@ async def _find_films(
         started_at = time.perf_counter()
         matches = await WikidataMovieProvider(settings).verify(
             [
-                TitleCandidate(
-                    titles=tuple(dict.fromkeys((film.title, film.display_title))),
-                    creator=film.creator,
-                    release_year=film.release_year,
-                )
+                TitleCandidate(titles, film.creator, film.release_year)
                 for film in draft.films
+                if (titles := _titles(film))
             ]
         )
         for match in matches:
@@ -135,7 +136,7 @@ async def _find_films(
         )
         if len(listed) >= SHOWN:
             break
-        named += [film.display_title for film in draft.films]
+        named += [_titles(film)[-1] for film in draft.films if _titles(film)]
     return listed
 
 
@@ -170,6 +171,11 @@ async def _find_songs(
 
 def _picked(request: AnalyzeRequest) -> list[AnswerContent]:
     return [content for answer in request.answers for content in answer.contents]
+
+
+def _titles(film: FilmIdea) -> tuple[str, ...]:
+    """The original title and the Korean one. Claude may give the same twice, or leave one empty."""
+    return tuple(dict.fromkeys(filter(None, (film.title.strip(), film.display_title.strip()))))
 
 
 def _names(*titles: str | None) -> set[str]:
@@ -209,7 +215,7 @@ def _film_rules(
     }
     lines = [mix[market]]
     if titles := ", ".join(dict.fromkeys([*(content.title for content in picked), *named])):
-        lines.append(f"이미 본 영화이니 같은 시리즈까지 빼고 적습니다: {titles}")
+        lines.append(f"이미 본 영화이니 같은 시리즈와 세계관까지 빼고 적습니다: {titles}")
     return "\n\n" + "\n".join(lines)
 
 
