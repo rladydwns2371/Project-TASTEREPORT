@@ -16,11 +16,11 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.core.text import clip
-from app.prompts.common import ONLY_THEIR_ANSWERS
 from app.prompts.recommendations import (
     ARTIST_PROMPT,
     FILM_CHOICE_PROMPT,
     FILM_PROMPT,
+    REASON_REMINDER,
     SONG_CHOICE_PROMPT,
 )
 from app.providers.film_index import get_film_index
@@ -78,7 +78,7 @@ async def suggest(
     lines = "\n".join(f"{number}. {candidate}" for number, candidate in enumerate(listed, 1))
     draft = await ask(
         FILM_CHOICE_PROMPT if is_film else SONG_CHOICE_PROMPT,
-        f"{build_analysis_payload(request)}\n\n<works>\n{lines}\n</works>\n\n{ONLY_THEIR_ANSWERS}",
+        f"{build_analysis_payload(request)}\n\n<works>\n{lines}\n</works>\n\n{REASON_REMINDER}",
         ChoiceDraft,
     )
     chosen: list[VerifiedRecommendation] = []
@@ -93,8 +93,9 @@ async def suggest(
         by_the_same = [one for one in (*chosen, *others) if one.creator == item.creator]
         if any(one.display_title == item.display_title for one in by_the_same):
             continue
-        # A second work of the same director or artist only fills a gap.
-        (others if by_the_same else chosen).append(item)
+        # A second work of the same director or artist only fills a gap, and so does an odd reason.
+        odd = _mistakes_the_reader(item.reason, _picked(request))
+        (others if by_the_same or odd else chosen).append(item)
     return [*chosen, *others][:SHOWN]
 
 
@@ -229,6 +230,18 @@ def _find_choice(choice: Choice, listed: Sequence[_Candidate]) -> _Candidate | N
     ]
     # Two artists can have a song of the same name. Then the number tells them apart.
     return min(fitting, key=lambda entry: entry[0] != choice.number)[1] if fitting else None
+
+
+def _mistakes_the_reader(reason: str, picked: Sequence[AnswerContent]) -> bool:
+    """Now and then Haiku takes the visitor for the singer they picked (`백예린님이 고르셨으니`) or
+    speaks about them (`이 사람과 닿아 있어요`)."""
+    singers = {one.title if one.item_type == "artist" else one.subtitle for one in picked}
+    return "이 사람" in reason or any(
+        f"{singer}님{particle}" in reason
+        for singer in singers
+        if singer
+        for particle in ("이", "은", "도", "께서")
+    )
 
 
 def _to_recommendation(candidate: _Candidate, choice: Choice) -> VerifiedRecommendation:

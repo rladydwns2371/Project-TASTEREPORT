@@ -371,6 +371,28 @@ def test_a_second_song_of_an_artist_only_fills_a_gap(
         assert shown(result) == expected
 
 
+def test_a_reason_that_mistakes_the_reader_only_fills_a_gap(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The visitor picked 아이유, and was called by her name."""
+    song_catalog(monkeypatch, 백예린=["Square"], 혁오=["TOMBOY"], 넬=["Stay"], 자우림=["샤이닝"])
+    named = artists("백예린", "혁오", "넬", "자우림")
+    for reason, expected in (
+        ("아이유님이 목소리를 고르셨으니 잘 맞아요.", ["TOMBOY", "Stay", "샤이닝"]),
+        ("멜로디를 중요하게 보는 이 사람과 닿아 있어요.", ["TOMBOY", "Stay", "샤이닝"]),
+        ("아이유님의 목소리를 좋아하신다니 잘 맞아요.", ["Square", "TOMBOY", "Stay"]),
+    ):
+        picks = choices("Square", "TOMBOY", "Stay", "샤이닝")
+        picks.first.reason = reason
+        result, _ = recommend(settings, monkeypatch, named, picks, to=music_request())
+        assert shown(result) == expected
+
+    picks = choices("Square", "TOMBOY", "Stay")
+    picks.first.reason = "아이유님이 목소리를 고르셨으니 잘 맞아요."
+    result, _ = recommend(settings, monkeypatch, named, picks, to=music_request())
+    assert shown(result) == ["TOMBOY", "Stay", "Square"]
+
+
 def test_artists_and_songs_from_the_answers_are_not_offered_again(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
