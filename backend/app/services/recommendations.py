@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.core.text import clip
+from app.prompts.common import ONLY_THEIR_ANSWERS
 from app.prompts.recommendations import (
     ARTIST_PROMPT,
     FILM_CHOICE_PROMPT,
@@ -77,7 +78,7 @@ async def suggest(
     lines = "\n".join(f"{number}. {candidate}" for number, candidate in enumerate(listed, 1))
     draft = await ask(
         FILM_CHOICE_PROMPT if is_film else SONG_CHOICE_PROMPT,
-        f"{build_analysis_payload(request)}\n\n<works>\n{lines}\n</works>",
+        f"{build_analysis_payload(request)}\n\n<works>\n{lines}\n</works>\n\n{ONLY_THEIR_ANSWERS}",
         ChoiceDraft,
     )
     chosen: list[VerifiedRecommendation] = []

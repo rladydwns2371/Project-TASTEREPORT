@@ -379,6 +379,8 @@ def test_artists_and_songs_from_the_answers_are_not_offered_again(
     named = artists("IU", "이하이", "백예린")
     _, asked = recommend(settings, monkeypatch, named, choices("Square"), to=music_request())
     assert listed(asked[1]) == ["Square"]
+    # The visitor chose 아이유. That she is K-Pop is only what Apple says.
+    assert "아이유" in asked[0] and "K-Pop" not in asked[0]
 
 
 def test_the_number_tells_two_songs_of_the_same_name_apart(

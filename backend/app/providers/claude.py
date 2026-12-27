@@ -16,7 +16,7 @@ from anthropic import (
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
-from app.prompts.common import COMMON_SYSTEM_PROMPT
+from app.prompts.common import CARD_REMINDER, COMMON_SYSTEM_PROMPT
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
 from app.providers.ai_errors import (
@@ -144,12 +144,12 @@ class ClaudeAnalysisProvider:
         output_model = MovieCard if request.theme == "movie" else MusicCard
         theme_prompt = MOVIE_PROMPT if request.theme == "movie" else MUSIC_PROMPT
         system = f"{COMMON_SYSTEM_PROMPT}\n\n{theme_prompt}"
-        payload = build_analysis_payload(request)
+        content = f"{build_analysis_payload(request)}\n\n{CARD_REMINDER}"
 
         async with self._claude() as client:
 
             async def write_card() -> ReportResponse:
-                return to_report(request, await self._ask(client, system, payload, output_model))
+                return to_report(request, await self._ask(client, system, content, output_model))
 
             return await _once_more_if_broken(write_card)
 

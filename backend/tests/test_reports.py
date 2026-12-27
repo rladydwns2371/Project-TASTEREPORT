@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.api.routes.reports import get_analysis_provider
 from app.core.config import Settings
 from app.main import app
+from app.prompts.common import CARD_REMINDER
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
 from app.providers import claude
@@ -237,9 +238,20 @@ def test_a_card_from_claude_becomes_the_report(
         "엔딩 수집가",
         "A+",
     )
+    # Haiku keeps to what stands last.
+    assert sent[0]["messages"][0]["content"].endswith(CARD_REMINDER)
     # The model writes in this order: what it read, what it found, and only then the name.
     fields = list(sent[0]["output_config"]["format"]["schema"]["properties"])
     assert fields.index("evidence") < fields.index("highlight") < fields.index("character")
+
+
+def test_a_card_that_runs_a_little_long_is_kept(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wordy = movie_card().model_copy(update={"highlight": "가" * 170})
+    sent = stand_in_for_claude(monkeypatch, answer_with(wordy.model_dump_json()))
+    report = asyncio.run(ClaudeAnalysisProvider(settings).analyze(movie_request()))
+    assert (len(report.highlight), len(sent)) == (170, 1)
 
 
 @pytest.mark.parametrize(

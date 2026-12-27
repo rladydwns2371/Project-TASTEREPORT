@@ -79,7 +79,7 @@ class AnalyzeRequest(BaseModel):
 
 class CardEvidence(BaseModel):
     question_id: str
-    observation: str = Field(min_length=3, max_length=120)
+    observation: str = Field(min_length=3, max_length=200)
 
 
 class CardAxis(BaseModel):
@@ -112,11 +112,15 @@ class ReportProvenance(BaseModel):
 
 class MovieCard(BaseModel):
     """What Claude writes. It fills the fields from top to bottom, so the answers it builds on
-    come first, then the finding, and the name last. `MusicCard` follows the same order."""
+    come first, then the finding, and the name last. `MusicCard` follows the same order.
+
+    Claude counts characters only roughly. The page shows an observation or a highlight of any
+    length, so those have much more room than the prompt asks for. A few characters too many used to
+    cost the whole card and another four seconds."""
 
     theme: Literal["movie"] = "movie"
     evidence: list[CardEvidence] = Field(min_length=2, max_length=2)
-    highlight: str = Field(min_length=10, max_length=140)
+    highlight: str = Field(min_length=10, max_length=240)
     one_liner: str = Field(min_length=10, max_length=100)
     character: CardCharacter
     axes: list[CardAxis] = Field(min_length=5, max_length=5)
@@ -128,7 +132,7 @@ class MovieCard(BaseModel):
 class MusicCard(BaseModel):
     theme: Literal["music"] = "music"
     evidence: list[CardEvidence] = Field(min_length=2, max_length=2)
-    highlight: str = Field(min_length=10, max_length=140)
+    highlight: str = Field(min_length=10, max_length=240)
     one_liner: str = Field(min_length=10, max_length=100)
     character: CardCharacter
     axes: list[CardAxis] = Field(min_length=5, max_length=5)
