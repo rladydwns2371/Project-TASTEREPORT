@@ -5,6 +5,7 @@ import pytest
 from conftest import run_with_transport
 
 from app.core.config import Settings
+from app.providers import wikidata
 from app.providers.errors import CatalogProviderRateLimitError, CatalogProviderUnavailableError
 from app.providers.film_index import FilmIndex, IndexedFilm
 from app.providers.matching import TitleCandidate
@@ -90,6 +91,16 @@ def film_search_response(films: dict[str, tuple[str, str]]) -> httpx.Response:
     )
 
 
+def image_response(filename: str) -> httpx.Response:
+    info = {
+        "descriptionurl": f"https://commons.wikimedia.org/wiki/File:{filename}",
+        "thumburl": f"https://upload.wikimedia.org/500px-{filename}",
+        "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}},
+    }
+    page = {"title": f"File:{filename}", "imageinfo": [info]}
+    return httpx.Response(200, json={"query": {"pages": {"1": page}}})
+
+
 def test_korean_search_shows_the_korean_release_title_first(settings: Settings) -> None:
     calls: Counter[str] = Counter()
 
@@ -158,6 +169,47 @@ def test_search_shows_titles_when_details_are_unavailable(settings: Settings) ->
     assert result.items[0].title == "괴물"
     assert result.items[0].release_year == 2006
     assert result.items[0].detail == "2006년 봉준호 감독의 영화"
+
+
+@pytest.mark.parametrize(
+    "failing_host", ["ko.wikipedia.org", "query.wikidata.org", "commons.wikimedia.org"]
+)
+def test_an_incomplete_answer_is_not_kept_for_hours(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, failing_host: str
+) -> None:
+    now = 0.0
+    is_failing = True
+    monkeypatch.setattr(wikidata._cache, "_clock", lambda: now)
+    monkeypatch.setitem(
+        FILMS["Q182218"], "image", "http://commons.wikimedia.org/wiki/Special:FilePath/Host.jpg"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if is_failing and request.url.host == failing_host:
+            return httpx.Response(500)
+        if request.url.host == "ko.wikipedia.org":
+            return pages_response({"괴물 (2006년 영화)": "Q182218", "괴물 (2023년 영화)": "Q114"})
+        if request.url.host == "www.wikidata.org":
+            return film_search_response({"Q182218": ("괴물", "2006년 영화")})
+        if request.url.host == "commons.wikimedia.org":
+            return image_response("Host.jpg")
+        return sparql_response(request)
+
+    async def main(client: httpx.AsyncClient) -> list[tuple[int, str | None, bool]]:
+        nonlocal now, is_failing
+        provider = online_provider(settings, client)
+        seen = []
+        for now, is_failing in ((0.0, True), (60.0, False), (3600.0, True)):
+            items = (await provider.search("괴물", 1)).items
+            seen.append((len(items), items[0].detail, items[0].image_url is not None))
+        return seen
+
+    first, second, third = run_with_transport(handler, main)
+    complete = (2, "봉준호", True)
+    assert first != complete
+    assert second == complete
+    # The complete answer stays, so a later failure does not matter.
+    assert third == complete
 
 
 def test_rate_limit_is_remembered_instead_of_asked_again(settings: Settings) -> None:
@@ -244,6 +296,16 @@ def test_verify_rejects_a_namesake_from_another_year(settings: Settings) -> None
     assert matches == [None]
 
 
+def test_verify_prefers_the_director_to_a_close_year() -> None:
+    details = {
+        "Q1": FilmDetail("피아니스트", years={2002}, directors=["로만 폴란스키"], sitelinks=80),
+        "Q2": FilmDetail("피아니스트", years={2001}, directors=["미하엘 하네케"], sitelinks=50),
+    }
+    candidate = TitleCandidate(("피아니스트",), "미하엘 하네케", 2001)
+    found = WikidataMovieProvider._pick_match(candidate, ["Q1", "Q2"], details, require_title=True)
+    assert found == "Q2"
+
+
 def test_ranking_puts_the_exact_title_before_famous_or_korean_mentions() -> None:
     la_la_land = FilmDetail(label="라라랜드", sitelinks=100)
     korean_mention = FilmDetail(label="어떤 한국 영화", sitelinks=90, countries={"Q884"})
@@ -288,6 +350,8 @@ def test_index_search_never_touches_the_network(settings: Settings) -> None:
     # Consonants alone and single letters only make sense against the index.
     assert provider.search_index("ㅇㅌㅅ").has_more is False
     assert provider.search_index("괴").has_more is False
+    assert provider.search_index("ㅠㅠ").has_more is False
+    assert provider.search_index("괴ㅁ").has_more is False
 
 
 def test_online_results_are_added_below_the_index_results(settings: Settings) -> None:

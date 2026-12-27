@@ -26,9 +26,9 @@ def to_report(request: AnalyzeRequest, card: MovieCard | MusicCard) -> ReportRes
     if card.theme != request.theme:
         raise AnalysisInvalidOutputError("theme mismatch")
 
-    question_ids = {answer.question_id for answer in request.answers}
-    if any(item.question_id not in question_ids for item in card.evidence):
-        raise AnalysisInvalidOutputError("unknown evidence question")
+    answered = {answer.question_id for answer in request.answers if answer.has_content}
+    if any(item.question_id not in answered for item in card.evidence):
+        raise AnalysisInvalidOutputError("evidence without an answer")
 
     values = card.model_dump(exclude={"generated_by", "fallback_reason"})
     report_type = MovieCardReport if request.theme == "movie" else MusicCardReport

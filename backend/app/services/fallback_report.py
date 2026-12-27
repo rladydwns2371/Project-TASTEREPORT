@@ -357,6 +357,7 @@ def build_fallback_report(
 
 def _movie_report(answers: Mapping[str, ReportAnswer], reason: FallbackReason) -> MovieCardReport:
     genres = answers["movie_primary_genre"].options
+    genre_names = _names(answers["movie_primary_genre"])
     scores = _shift(
         _average([MOVIE_GENRE_SCORES.get(genre, OTHER_MOVIE_GENRE) for genre in genres]),
         [
@@ -369,7 +370,7 @@ def _movie_report(answers: Mapping[str, ReportAnswer], reason: FallbackReason) -
     )
     archetype = _closest(scores, MOVIE_ARCHETYPES)
     favorite = _first_title(answers, "movie_life_movie", "movie_recent_favorite")
-    genre_label = _genre_label(genres, "장르 밖 취향")
+    genre_label = _genre_label(genre_names, "장르 밖 취향")
     outside = _first_title(answers, "movie_outside_taste")
 
     evidence = [
@@ -387,12 +388,14 @@ def _movie_report(answers: Mapping[str, ReportAnswer], reason: FallbackReason) -
         if outside
         else _observation(
             "movie_primary_genre",
-            " · ".join(genres[:3]) or None,
+            " · ".join(genre_names[:3]) or None,
             "좋아하는 장르로 ‘{}’ 쪽을 직접 골랐어요.",
-            "좋아하는 장르는 이번 답변에서 비워 두었어요.",
+            "보기에 없는 장르를 좋아한다고 답했어요."
+            if genres
+            else "좋아하는 장르는 이번 답변에서 비워 두었어요.",
         ),
     ]
-    answered = sum(not answer.skipped for answer in answers.values())
+    answered = sum(answer.has_content for answer in answers.values())
     score = _clarity(scores, answered)
     return MovieCardReport(
         generated_by="fallback",
@@ -436,8 +439,8 @@ def _music_report(
     favorite = _first_title(
         answers, "music_recent_repeat", "music_way_home_song", "music_drive_first_song"
     )
-    genre_label = _genre_label(genres, "장르 자유석")
-    priority = priorities[0] if priorities else None
+    genre_label = _genre_label(_names(answers["music_primary_genre"]), "장르 자유석")
+    priority = next(iter(_names(answers["music_decisive_element"])), None)
 
     evidence = [
         _observation(
@@ -452,7 +455,9 @@ def _music_report(
             "기준을 따지기보다 ‘{}’라고 답했어요."
             if priority == "그냥 좋으면 들어요"
             else "노래를 들을 때 ‘{}’ 쪽을 눈여겨본다고 답했어요.",
-            "노래를 고르는 기준은 이번 답변에서 비워 두었어요.",
+            "보기에 없는 기준으로 노래를 고른다고 답했어요."
+            if priorities
+            else "노래를 고르는 기준은 이번 답변에서 비워 두었어요.",
         ),
     ]
     teto = _clamp(50 + (scores[2] - 50) * 0.6 + (scores[4] - 50) * 0.35, 12, 88)
@@ -555,14 +560,15 @@ def _first_title(answers: Mapping[str, ReportAnswer], *question_ids: str) -> str
     )
 
 
-def _genre_label(genres: Sequence[str], other_label: str) -> str:
-    """Use the first genre as a keyword, and a short name for the long "other" option."""
-    first = next((genre for genre in genres if not _is_open_option(genre)), None)
-    return first or other_label
+def _names(answer: ReportAnswer) -> list[str]:
+    """The picked options, with the words of the visitor in place of "기타", which says nothing."""
+    names = [answer.user_text if option.startswith("기타") else option for option in answer.options]
+    return [name for name in names if name]
 
 
-def _is_open_option(genre: str) -> bool:
-    return genre.startswith("기타") or genre == "장르를 잘 모르겠어요"
+def _genre_label(names: Sequence[str], other_label: str) -> str:
+    """Use the first genre as a keyword."""
+    return next((name for name in names if name != "장르를 잘 모르겠어요"), other_label)
 
 
 def _clarity(scores: Scores, answered: int) -> int:

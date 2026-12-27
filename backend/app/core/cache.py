@@ -2,6 +2,9 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
 
+# An answer with a missing part should not stay around for hours.
+PARTIAL_TTL_SECONDS = 30.0
+
 
 class TtlCache[K: Hashable, V]:
     """In-process cache with an expiry and an upper bound, so it cannot grow for the process life."""

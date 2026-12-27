@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.core.hangul import is_initials_query, to_initials, to_keys
-from app.providers.matching import TitleCandidate, normalize_title, same_creator
+from app.providers.matching import TitleCandidate, mismatch, normalize_title
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "films.tsv"
 # Korean films have fewer Wikipedia editions than their audience here suggests.
@@ -55,8 +55,20 @@ class _Entry:
     initials: str
 
 
+_BRACKETS = str.maketrans("", "", "()[]")
+
+
 def _search_keys(text: str) -> str:
     return to_keys(normalize_title(text))
+
+
+def _spellings(film: IndexedFilm) -> set[tuple[str, str]]:
+    """The title and the original title, also with the text that normalising drops.
+
+    `암살자(들)` is typed as `암살자` or `암살자들`, `(500) Days of Summer` with or without the number.
+    """
+    title, original = film.title, film.original_title or ""
+    return {(title, original), (title.translate(_BRACKETS), original.translate(_BRACKETS))}
 
 
 def _word_starts(title: str) -> frozenset[int]:
@@ -72,15 +84,17 @@ class FilmIndex:
     def __init__(self, films: Iterable[IndexedFilm]) -> None:
         # Sorting once here keeps films with an equal score in this order.
         ordered = sorted(films, key=lambda film: -film.popularity)
+        self._size = len(ordered)
         self._entries = [
             _Entry(
                 film=film,
-                title_keys=_search_keys(film.title),
-                word_starts=_word_starts(film.title),
-                original_keys=_search_keys(film.original_title or ""),
-                initials=to_initials(normalize_title(film.title)),
+                title_keys=_search_keys(title),
+                word_starts=_word_starts(title),
+                original_keys=_search_keys(original),
+                initials=to_initials(normalize_title(title)),
             )
             for film in ordered
+            for title, original in _spellings(film)
         ]
         self._by_name: dict[str, list[IndexedFilm]] = {}
         for entry in self._entries:
@@ -88,7 +102,7 @@ class FilmIndex:
                 self._by_name.setdefault(keys, []).append(entry.film)
 
     def __len__(self) -> int:
-        return len(self._entries)
+        return self._size
 
     @classmethod
     def from_file(cls, path: Path = DATA_FILE) -> "FilmIndex":
@@ -109,43 +123,48 @@ class FilmIndex:
 
     def search(self, query: str, limit: int) -> list[IndexedFilm]:
         if is_initials_query(query):
-            return self._search_initials("".join(query.split()), limit)
+            return self._search_initials(to_initials(query), limit)
         wanted = _search_keys(query)
         if not wanted:
             return []
-        scored = [
-            (weight * entry.film.popularity, entry.film)
-            for entry in self._entries
-            if (weight := self._match_weight(wanted, entry))
-        ]
-        scored.sort(key=lambda pair: -pair[0])
-        return [film for _, film in scored[:limit]]
+        return self._best(
+            (
+                (weight * entry.film.popularity, entry.film)
+                for entry in self._entries
+                if (weight := self._match_weight(wanted, entry))
+            ),
+            limit,
+        )
 
     def find(self, candidate: TitleCandidate) -> IndexedFilm | None:
         """Find one exact film. The year or the director has to agree to rule out namesakes."""
-        for title in candidate.titles:
-            for film in self._by_name.get(_search_keys(title), []):
-                same_director = any(
-                    same_creator(director, candidate.creator) for director in film.directors
-                )
-                if candidate.release_year is None:
-                    if same_director or not candidate.creator:
-                        return film
-                elif same_director or abs(film.year - candidate.release_year) <= 1:
-                    return film
-        return None
+        fitting = [
+            (difference, film)
+            for title in candidate.titles
+            for film in self._by_name.get(_search_keys(title), [])
+            if (difference := mismatch(candidate, film.directors, [film.year])) is not None
+        ]
+        # Films are sorted by popularity, and `min` keeps the first of equals.
+        return min(fitting, key=lambda pair: pair[0])[1] if fitting else None
 
     def _search_initials(self, wanted: str, limit: int) -> list[IndexedFilm]:
-        scored = [
+        return self._best(
             (
-                (_WHOLE_INITIALS if entry.initials == wanted else 1) * entry.film.popularity,
-                entry.film,
-            )
-            for entry in self._entries
-            if entry.initials.startswith(wanted)
-        ]
-        scored.sort(key=lambda pair: -pair[0])
-        return [film for _, film in scored[:limit]]
+                (
+                    (_WHOLE_INITIALS if entry.initials == wanted else 1) * entry.film.popularity,
+                    entry.film,
+                )
+                for entry in self._entries
+                if entry.initials.startswith(wanted)
+            ),
+            limit,
+        )
+
+    @staticmethod
+    def _best(scored: Iterable[tuple[float, IndexedFilm]], limit: int) -> list[IndexedFilm]:
+        ordered = sorted(scored, key=lambda pair: -pair[0])
+        # A film with two spellings can match twice.
+        return list(dict.fromkeys(film for _, film in ordered[: 2 * limit]))[:limit]
 
     @staticmethod
     def _match_weight(wanted: str, entry: _Entry) -> float:

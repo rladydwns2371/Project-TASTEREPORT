@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 import httpx
 
-from app.core.cache import TtlCache
+from app.core.cache import PARTIAL_TTL_SECONDS, TtlCache
 from app.core.config import Settings
 from app.core.http import get_http_client
 from app.providers.cooldown import Cooldown, retry_after_seconds
@@ -44,16 +44,27 @@ _ATTRIBUTION = CatalogAttribution(
 # "Mr. Brightside", "cover" matched the album "Discovery", "piano" matched "Piano Man".
 _NON_ORIGINAL = re.compile(
     r"""
-    \bkaraoke\b | \binstrumental\b | \binst\.?(?=\W|$) | \bminus\ one\b
+    \binstrumental\b | \binst\.?(?=\W|$) | \bminus\ one\b
     | \bcover(?:ed)?\ (?:by|version|ver)\b | \bcovers\b | [(\[][^)\]]*\bcover\b[^)\]]*[)\]]
     | \bpiano\ (?:version|ver|cover|collection|karaoke|\d+) | \b(?:k-?pop|ost|jazz|lullaby)\ piano\b
-    | 노래방 | 반주 | (?<![가-힣])커버 | 피아노\s*(?:버전|연주|커버|곡집)
+    | 반주 | (?<![가-힣])커버 | 피아노\s*(?:버전|연주|커버|곡집)
     | (?<![가-힣])(?:엠알|금영|태진)(?![가-힣])
     """,
     re.IGNORECASE | re.VERBOSE,
 )
 # Backing tracks are tagged with a bare upper-case MR. "Mr." is a title, so case matters.
 _BACKING_TRACK = re.compile(r"(?:^|[\s(\[])MR(?=$|[\s)\]])")
+# A karaoke room is also something to sing about: "노래방" by 임영웅, "Karaoke" by Drake. The word only
+# counts as a tag next to a title, or in the name of whoever made the track.
+_KARAOKE_TAG = re.compile(
+    r"""
+    [(\[][^)\]]*\bkaraoke\b | \bkaraoke\ (?:version|ver|original)\b
+    | ^karaoke\s*[-–:] | [-–]\s*karaoke\b
+    | 노래방\s*(?:용|버전|반주|mr\b|[)\]])
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+_KARAOKE_MAKER = re.compile(r"\bkaraoke\b|\bnoraebang\b|노래방", re.IGNORECASE)
 _ARTWORK_SIZE = re.compile(r"/\d+x\d+bb\.(jpg|png|webp)$")
 
 _cache: TtlCache[tuple[str, MusicEntity, int], CatalogSearchResponse] = TtlCache(
@@ -77,7 +88,7 @@ class ItunesMusicProvider:
             return cached
         _cooldown.raise_if_active()
 
-        items = (
+        items, is_partial = (
             await self._search_artists(query)
             if entity == "artist"
             else await self._search_tracks(query, limit)
@@ -85,7 +96,7 @@ class ItunesMusicProvider:
         result = CatalogSearchResponse(
             items=items, page=1, has_more=False, attribution=_ATTRIBUTION
         )
-        _cache.set(cache_key, result)
+        _cache.set(cache_key, result, ttl_seconds=PARTIAL_TTL_SECONDS if is_partial else None)
         return result
 
     async def verify(self, candidates: Sequence[TitleCandidate]) -> list[CatalogItem | None]:
@@ -108,15 +119,18 @@ class ItunesMusicProvider:
         if failures and len(failures) == len(searches):
             raise failures[0]
         songs = [[] if isinstance(result, BaseException) else result for result in searches]
-        korean = await self._korean_details([raw for group in songs for raw in group])
+        korean = await self._korean_details([raw for group in songs for raw in group]) or {}
         return [
             self._first_match(candidate, group, korean)
             for candidate, group in zip(candidates, songs, strict=True)
         ]
 
-    async def _search_tracks(self, query: str, limit: int) -> list[CatalogItem]:
+    async def _search_tracks(self, query: str, limit: int) -> tuple[list[CatalogItem], bool]:
+        """Return the songs, and whether the Korean names are missing."""
         songs = await self._search_songs(query, limit=limit)
         korean = await self._korean_details(songs)
+        is_partial = korean is None
+        korean = korean or {}
         shared_titles = self._shared_korean_titles(songs, korean)
         wanted = normalize_title(query)
         items: dict[str, CatalogItem] = {}
@@ -132,13 +146,14 @@ class ItunesMusicProvider:
             item = self._to_track(raw, korean, known_as)
             if item:
                 items.setdefault(item.provider_id, item)
-        return list(items.values())
+        return list(items.values()), is_partial
 
-    async def _search_artists(self, query: str) -> list[CatalogItem]:
+    async def _search_artists(self, query: str) -> tuple[list[CatalogItem], bool]:
         """Show each artist with one of their songs, so namesakes can be told apart.
 
         The artist endpoint returns a name and a genre only. A song search on the same name
-        fills in a title, an album cover and the Korean spelling of the name.
+        fills in a title, an album cover and the Korean spelling of the name. The second value
+        says whether any of that is missing.
         """
         artists_call = self._get_results(
             "/search",
@@ -148,7 +163,8 @@ class ItunesMusicProvider:
         artists, songs = await asyncio.gather(artists_call, songs_call, return_exceptions=True)
         if isinstance(artists, BaseException):
             raise artists
-        if isinstance(songs, BaseException):
+        is_partial = isinstance(songs, BaseException)
+        if is_partial:
             songs = []
 
         songs_by_artist: dict[Any, list[RawResult]] = {}
@@ -160,6 +176,8 @@ class ItunesMusicProvider:
             if raw.get("artistId")
         }
         korean = await self._korean_details([raw for group in top_songs.values() for raw in group])
+        is_partial = is_partial or korean is None
+        korean = korean or {}
 
         items: list[CatalogItem] = []
         for raw in artists:
@@ -197,7 +215,7 @@ class ItunesMusicProvider:
                 self._korean_artist_rank(item) if contains_hangul(query) else 0,
             )
         )
-        return items
+        return items, is_partial
 
     async def _search_songs(
         self, term: str, *, limit: int, by_artist: bool = False
@@ -214,11 +232,12 @@ class ItunesMusicProvider:
         songs = await self._get_results("/search", params)
         return [raw for raw in songs if not self._is_obvious_non_original(raw)]
 
-    async def _korean_details(self, songs: Sequence[RawResult]) -> dict[Any, RawResult]:
+    async def _korean_details(self, songs: Sequence[RawResult]) -> dict[Any, RawResult] | None:
         """Look the same track ids up in the Korean store for Korean titles and names.
 
         Searching the Korean store returns nothing, but looking an id up works. Without this
-        step a search for `밤편지` answers with `Through the Night`.
+        step a search for `밤편지` answers with `Through the Night`. Returns `None` when the
+        store did not answer: the English names are still correct, only less familiar.
         """
         track_ids = list(dict.fromkeys(raw["trackId"] for raw in songs if raw.get("trackId")))
         if not track_ids:
@@ -229,8 +248,7 @@ class ItunesMusicProvider:
                 {"id": ",".join(map(str, track_ids[:150])), "country": "KR", "lang": "ko_kr"},
             )
         except CatalogProviderError:
-            # English names are still correct answers, only less familiar.
-            return {}
+            return None
         return {raw["trackId"]: raw for raw in results if raw.get("trackId")}
 
     async def _get_results(self, path: str, params: Mapping[str, str | int]) -> list[RawResult]:
@@ -351,10 +369,14 @@ class ItunesMusicProvider:
     def _is_obvious_non_original(raw: Any) -> bool:
         if not isinstance(raw, dict):
             return False
+        track, artist, album = (
+            str(raw.get(key) or "") for key in ("trackName", "artistName", "collectionName")
+        )
+        if _KARAOKE_TAG.search(track) or _KARAOKE_MAKER.search(artist):
+            return True
         return any(
             _NON_ORIGINAL.search(text) or _BACKING_TRACK.search(text)
-            for key in ("trackName", "artistName", "collectionName")
-            if (text := str(raw.get(key) or ""))
+            for text in (track, artist, album)
         )
 
     @staticmethod

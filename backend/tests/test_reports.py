@@ -22,6 +22,7 @@ from app.schemas.reports import (
     MusicCard,
     RecommendationDraft,
     RecommendationResponse,
+    ReportAnswer,
 )
 from app.services.report_analysis import build_analysis_payload, to_report
 
@@ -235,6 +236,20 @@ def test_card_citing_an_unknown_question_is_rejected() -> None:
     card.evidence[0].question_id = "movie_made_up"
     with pytest.raises(AnalysisInvalidOutputError):
         to_report(movie_request(), card)
+
+
+def test_card_citing_a_skipped_question_is_rejected() -> None:
+    card = movie_report()
+    card.evidence[0].question_id = "movie_outside_taste"
+    with pytest.raises(AnalysisInvalidOutputError):
+        to_report(movie_request(), card)
+
+
+def test_a_reason_for_skipping_can_be_cited() -> None:
+    """`공부할 땐 음악을 안 들어요` says something about the listener, an empty answer does not."""
+    assert ReportAnswer(question_id="q", role="r", skip_reason="no_music").has_content
+    assert not ReportAnswer(question_id="q", role="r", skipped=True).has_content
+    assert not ReportAnswer(question_id="q", role="r").has_content
 
 
 def test_typed_in_title_is_accepted_and_kept_in_the_prompt() -> None:

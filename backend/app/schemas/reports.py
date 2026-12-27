@@ -39,7 +39,6 @@ class AnswerContent(BaseModel):
     subtitle: str | None = Field(default=None, max_length=200)
     detail: str | None = Field(default=None, max_length=300)
     release_year: int | None = Field(default=None, ge=1800, le=2200)
-    external_url: str | None = Field(default=None, max_length=1000)
 
 
 class ReportAnswer(BaseModel):
@@ -52,6 +51,11 @@ class ReportAnswer(BaseModel):
     user_text: str | None = Field(default=None, max_length=300)
     skip_reason: Literal["forgot", "no_music", "no_specific_song"] | None = None
     skipped: bool = False
+
+    @property
+    def has_content(self) -> bool:
+        """A reason for skipping counts: not listening to music while studying is an answer."""
+        return bool(self.options or self.contents or self.user_text or self.skip_reason)
 
 
 class AnalyzeRequest(BaseModel):

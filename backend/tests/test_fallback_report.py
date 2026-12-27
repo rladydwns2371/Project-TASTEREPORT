@@ -195,3 +195,31 @@ def test_repeated_artist_moves_the_card_towards_consistent() -> None:
         ["팝"], ["이동할 때"], ["가사"], [track(str(i), f"가수 {i}") for i in range(3)]
     )
     assert same.axes[3].score < varied.axes[3].score
+
+
+def test_the_words_of_the_visitor_stand_in_for_the_other_option() -> None:
+    films = build_fallback_report(
+        request("movie", movie_primary_genre={"options": [MOVIE_GENRES[-1]], "user_text": "뮤지컬"})
+    )
+    assert films.evidence[1].observation == "좋아하는 장르로 ‘뮤지컬’ 쪽을 직접 골랐어요."
+    assert films.character.keywords[0] == "뮤지컬"
+
+    songs = build_fallback_report(
+        request(
+            "music",
+            music_primary_genre={"options": ["기타"], "user_text": "시티팝"},
+            music_decisive_element={"options": ["기타"], "user_text": "뮤직비디오"},
+        )
+    )
+    assert "‘뮤직비디오’" in songs.evidence[1].observation
+    assert songs.character.keywords[0] == "시티팝"
+
+
+def test_the_other_option_is_never_quoted_without_words() -> None:
+    films = movie_card([MOVIE_GENRES[-1]], None)
+    songs = music_card(["기타"], ["기타"], ["기타"], [])
+    named = music_card(["기타"], ["기타"], ["기타", "가사"], [])
+    for card in (films, songs, named):
+        assert "기타" not in card.model_dump_json()
+        assert "비워 두었어요" not in card.evidence[1].observation
+    assert "‘가사’" in named.evidence[1].observation

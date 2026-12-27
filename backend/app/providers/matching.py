@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass
 
 _BRACKETS = re.compile(r"\([^)]*\)|\[[^]]*]")
@@ -48,3 +49,21 @@ def same_creator(left: str | None, right: str | None) -> bool:
         return False
     first, second = normalize_title(left), normalize_title(right)
     return bool(first and second) and (first in second or second in first)
+
+
+def mismatch(
+    candidate: TitleCandidate, creators: Collection[str], years: Collection[int]
+) -> tuple[bool, int] | None:
+    """Compare works that share a title. The smallest value fits best, `None` is a namesake.
+
+    The creator counts before the year. `피아니스트` by Haneke came out a year before the more
+    famous one by Polanski, so a year that is allowed to be off by one would pick the wrong film.
+    """
+    is_other = not any(same_creator(creator, candidate.creator) for creator in creators)
+    if candidate.release_year and years:
+        gap = min(abs(year - candidate.release_year) for year in years)
+        is_confirmed = gap <= 1
+    else:
+        gap = 0
+        is_confirmed = not candidate.creator or not creators
+    return (is_other, gap) if is_confirmed or not is_other else None

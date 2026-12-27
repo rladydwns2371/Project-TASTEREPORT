@@ -9,9 +9,9 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 
-from app.core.cache import TtlCache
+from app.core.cache import PARTIAL_TTL_SECONDS, TtlCache
 from app.core.config import Settings
-from app.core.hangul import is_initials_query
+from app.core.hangul import drop_loose_letters, is_initials_query
 from app.core.http import get_http_client
 from app.providers.cooldown import Cooldown, retry_after_seconds
 from app.providers.errors import (
@@ -23,8 +23,8 @@ from app.providers.film_index import FilmIndex, IndexedFilm, get_film_index
 from app.providers.matching import (
     TitleCandidate,
     contains_hangul,
+    mismatch,
     normalize_title,
-    same_creator,
     same_title,
 )
 from app.schemas.catalog import (
@@ -37,8 +37,6 @@ from app.schemas.catalog import (
 logger = logging.getLogger(__name__)
 
 _CACHE_TTL_SECONDS = 6 * 60 * 60.0
-# A degraded answer (no director or year) should not stay around for hours.
-_PARTIAL_CACHE_TTL_SECONDS = 30.0
 # The film-only search already returned usable titles by then, so stop waiting for details.
 _DETAIL_BUDGET_SECONDS = 5.0
 _IMAGE_CREDIT_BUDGET_SECONDS = 2.0
@@ -148,7 +146,8 @@ class WikidataMovieProvider:
 
     @staticmethod
     def _is_searchable_online(query: str) -> bool:
-        return len(normalize_title(query)) >= 2 and not is_initials_query(query)
+        """The online catalogs know whole syllables only, and find too much for a single one."""
+        return len(normalize_title(drop_loose_letters(query))) >= 2 and not is_initials_query(query)
 
     async def _search_online(self, query: str) -> CatalogSearchResponse:
         cache_key = query.casefold()
@@ -168,9 +167,9 @@ class WikidataMovieProvider:
             prefix_search, self._search_films(query), return_exceptions=True
         )
         prefix_ids, films = self._keep_successful(results, defaults=([], {}))
+        is_partial = any(isinstance(result, BaseException) for result in results)
         candidate_ids = self._interleave(prefix_ids, list(films))[:_MAX_CANDIDATES]
 
-        is_partial = False
         details: dict[str, FilmDetail] = {}
         if candidate_ids:
             try:
@@ -190,6 +189,9 @@ class WikidataMovieProvider:
         credits = await self._fetch_image_credits_in_budget(
             {item_id: details[item_id] for item_id in ranked_ids}
         )
+        if credits is None:
+            credits = {}
+            is_partial = True
         result = CatalogSearchResponse(
             items=[
                 self._to_item(item_id, details[item_id], credits.get(item_id))
@@ -199,9 +201,7 @@ class WikidataMovieProvider:
             has_more=False,
             attribution=_ATTRIBUTION,
         )
-        _cache.set(
-            cache_key, result, ttl_seconds=_PARTIAL_CACHE_TTL_SECONDS if is_partial else None
-        )
+        _cache.set(cache_key, result, ttl_seconds=PARTIAL_TTL_SECONDS if is_partial else None)
         return result
 
     async def verify(
@@ -258,7 +258,7 @@ class WikidataMovieProvider:
                     )
 
         chosen = {item_id: details[item_id] for item_id in matches if item_id}
-        credits = await self._fetch_image_credits_in_budget(chosen)
+        credits = await self._fetch_image_credits_in_budget(chosen) or {}
         return [
             self._to_item(item_id, details[item_id], credits.get(item_id)) if item_id else None
             for item_id in matches
@@ -475,15 +475,18 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
 
     async def _fetch_image_credits_in_budget(
         self, details: Mapping[str, FilmDetail]
-    ) -> dict[str, CatalogImageCredit]:
-        """Images are optional. A slow or failing Commons must not hold back the film list."""
+    ) -> dict[str, CatalogImageCredit] | None:
+        """Images are optional. A slow or failing Commons must not hold back the film list.
+
+        Returns `None` when Commons did not answer, which is not the same as having no images.
+        """
         if _cooldown.remaining_seconds:
-            return {}
+            return None
         try:
             async with asyncio.timeout(_IMAGE_CREDIT_BUDGET_SECONDS):
                 return await self._fetch_image_credits(details)
         except (TimeoutError, CatalogProviderError):
-            return {}
+            return None
 
     async def _fetch_image_credits(
         self, details: Mapping[str, FilmDetail]
@@ -643,28 +646,19 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
         require_title: bool,
     ) -> str | None:
         """Reject namesakes: the year or the director has to agree when we know either."""
-
-        def fits(detail: FilmDetail) -> bool:
+        fitting = []
+        for item_id in item_ids:
+            detail = details.get(item_id)
+            if detail is None:
+                continue
             if require_title and not any(
                 same_title(name, title) for name in detail.names for title in candidate.titles
             ):
-                return False
-            same_director = any(
-                same_creator(director, candidate.creator) for director in detail.directors
-            )
-            if candidate.release_year and detail.years:
-                close = any(abs(year - candidate.release_year) <= 1 for year in detail.years)
-                return close or same_director
-            return same_director or not candidate.creator or not detail.directors
-
-        return next(
-            (
-                item_id
-                for item_id in item_ids
-                if (detail := details.get(item_id)) is not None and fits(detail)
-            ),
-            None,
-        )
+                continue
+            difference = mismatch(candidate, detail.directors, detail.years)
+            if difference is not None:
+                fitting.append((difference, item_id))
+        return min(fitting, key=lambda pair: pair[0])[1] if fitting else None
 
     @staticmethod
     def _from_index(film: IndexedFilm) -> CatalogItem:

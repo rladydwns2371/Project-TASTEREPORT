@@ -5,8 +5,9 @@ import pytest
 from conftest import run_with_transport
 
 from app.core.config import Settings
+from app.providers import itunes
 from app.providers.errors import CatalogProviderRateLimitError
-from app.providers.itunes import ItunesMusicProvider
+from app.providers.itunes import ItunesMusicProvider, MusicEntity
 from app.providers.matching import TitleCandidate
 
 THROUGH_THE_NIGHT = {
@@ -90,6 +91,41 @@ def test_artist_search_adds_a_song_so_namesakes_can_be_told_apart(settings: Sett
     assert (first.title, first.original_title, first.detail) == ("아이유", "Iu", "밤편지")
     assert first.image_url is not None
     assert (second.title, second.detail) == ("I.U.", None)
+
+
+@pytest.mark.parametrize(
+    ("entity", "failing"), [("track", "lookup"), ("artist", "lookup"), ("artist", "song")]
+)
+def test_an_incomplete_answer_is_not_kept_for_an_hour(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, entity: MusicEntity, failing: str
+) -> None:
+    now = 0.0
+    is_failing = True
+    monkeypatch.setattr(itunes._cache, "_clock", lambda: now)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        is_lookup = request.url.path == "/lookup"
+        kind = "lookup" if is_lookup else request.url.params["entity"]
+        if is_failing and kind == failing:
+            return httpx.Response(500)
+        if is_lookup:
+            return korean_store(request)
+        if kind == "musicArtist":
+            return results({"artistId": 1, "artistName": "IU", "primaryGenreName": "K-Pop"})
+        return results(THROUGH_THE_NIGHT)
+
+    async def main(client: httpx.AsyncClient) -> list[str]:
+        nonlocal now, is_failing
+        provider = ItunesMusicProvider(settings, client)
+        titles = []
+        for now, is_failing in ((0.0, True), (60.0, False), (1800.0, True)):
+            titles.append((await provider.search("아이유", entity, 15)).items[0].title)
+        return titles
+
+    korean = "밤편지" if entity == "track" else "아이유"
+    first, second, third = run_with_transport(handler, main)
+    assert first != korean
+    assert [second, third] == [korean, korean]
 
 
 def test_joint_release_does_not_rename_the_artist(settings: Settings) -> None:
@@ -184,6 +220,13 @@ def test_both_block_statuses_are_rate_limits(settings: Settings, status: int) ->
         ("Mr. Chu", "Apink", "Pink Blossom - EP"),
         ("디스커버리", "누군가", "디스커버리"),
         ("Ordinary Confession", "LEE Mujin", "Ordinary Confession - Single"),
+        # Songs about karaoke rooms, as Apple lists them.
+        ("노래방에서", "장범준", "장범준 3집"),
+        ("노래방", "Lim Young Woong", "트로트의 신"),
+        ("Karaoke", "Drake", "Thank Me Later"),
+        ("Karaoke", "Zamgolbers", "Karaoke - Single"),
+        ("Coin karaoke", "21univ.", "Coin karaoke - Single"),
+        ("Breakfast At Yanghwa-Ro", "Mreek", "코인노래방"),
     ],
 )
 def test_filter_keeps_real_songs(track: str, artist: str, album: str) -> None:
@@ -200,6 +243,12 @@ def test_filter_keeps_real_songs(track: str, artist: str, album: str) -> None:
         ("Ditto (Cover)", "Someone", "Ditto - Single"),
         ("좋은 날 (Inst.)", "아이유", "Real"),
         ("밤편지 (Piano Ver.)", "연주자", "밤편지"),
+        ("Let It Go (Karaoke)", "Backtracks Band", "Karaoke Summer Hits 2014 Vol.4"),
+        ("Ditto (Originally Performed by NewJeans) [Piano Karaoke Version]", "Sing2Piano", "Ditto"),
+        ("Karaoke - Don't Know Why", "Various Artists", "Contemporary Female Pop - Vol.1"),
+        ("Through the Night(49492)", "KY Noraebang", "Teen Female Sentimental Vol.1"),
+        ("거위의 꿈", "노래방 인기 발라드", "애창가요 발라드 메들리 2집"),
+        ("노래방에서 (노래방 버전)", "누군가", "노래방에서"),
     ],
 )
 def test_filter_drops_backing_tracks_and_covers(track: str, artist: str, album: str) -> None:

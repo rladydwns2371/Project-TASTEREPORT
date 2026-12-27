@@ -51,6 +51,8 @@ def test_a_title_is_found_at_every_step_of_typing(query: str) -> None:
         ("라이언킹", "라이언 킹"),
         ("ㅇㅌㅅㅌㄹ", "인터스텔라"),
         ("ㅇㅂㅈㅅ", "어벤져스: 엔드게임"),
+        # Some keyboards join two consonants while initials are being typed.
+        ("ㅁㅌㄽ", "매트릭스"),
         ("업", "업"),
     ],
 )
@@ -65,6 +67,17 @@ def test_whole_title_comes_before_longer_titles_and_mentions() -> None:
 def test_an_unknown_film_with_the_same_name_does_not_hide_the_famous_one() -> None:
     index = FilmIndex([*FILMS, film("엔드게임", 2009, sitelinks=12)])
     assert [item.year for item in index.search("엔드게임", 8)] == [2019, 2009]
+
+
+def test_brackets_can_be_typed_out_or_left_out() -> None:
+    index = FilmIndex(
+        [film("암살자(들)", 2026), film("500일의 썸머", original="(500) Days of Summer")]
+    )
+    assert len(index) == 2
+    for query in ("암살자", "암살자들", "암살자(들)", "ㅇㅅㅈㄷ", "500 days", "days of summer"):
+        assert len(index.search(query, 8)) == 1, query
+    found = index.find(TitleCandidate(("암살자들",), release_year=2026))
+    assert found is not None and found.title == "암살자(들)"
 
 
 def test_no_match_and_punctuation_only_queries_are_empty() -> None:
@@ -88,6 +101,28 @@ def test_find_tells_namesakes_apart(candidate: TitleCandidate, year: int | None)
     assert (found.year if found else None) == year
 
 
+def test_find_asks_for_the_director_before_the_year() -> None:
+    index = FilmIndex(
+        [
+            film("피아니스트", 2002, directors=("로만 폴란스키",), sitelinks=80),
+            film("피아니스트", 2001, directors=("미하엘 하네케",), sitelinks=50),
+            film("드래곤 길들이기", 2010, directors=("딘 데블로이스",), sitelinks=70),
+            film("드래곤 길들이기", 2025, directors=("딘 데블로이스",), sitelinks=40),
+        ]
+    )
+
+    def year_of(title: str, director: str, year: int) -> int | None:
+        found = index.find(TitleCandidate((title,), director, year))
+        return found.year if found else None
+
+    assert year_of("피아니스트", "미하엘 하네케", 2001) == 2001
+    assert year_of("피아니스트", "미하엘 하네케", 2002) == 2001
+    # The same director made both, so the year decides.
+    assert year_of("드래곤 길들이기", "딘 데블로이스", 2025) == 2025
+    # A name in another script agrees with nobody, so the closest year is the best evidence.
+    assert year_of("피아니스트", "Michael Haneke", 2001) == 2001
+
+
 def test_keys_split_combined_letters_the_way_they_are_typed() -> None:
     assert to_keys(normalize_title("값")) == "ㄱㅏㅂㅅ"
     assert to_keys(normalize_title("과")).startswith(to_keys(normalize_title("고")))
@@ -96,6 +131,7 @@ def test_keys_split_combined_letters_the_way_they_are_typed() -> None:
 def test_initials_query_needs_two_consonants_and_nothing_else() -> None:
     assert to_initials("탑건 2") == "ㅌㄱ2"
     assert is_initials_query("ㅌㄱ 2")
+    assert is_initials_query("ㄳ")
     assert not is_initials_query("ㅌ")
     assert not is_initials_query("탑ㄱ")
 
@@ -115,6 +151,7 @@ def shipped_index() -> FilmIndex:
         ("엔드게임", "어벤져스: 엔드게임", 2019),
         ("ㅎㅇㅈㄱㅅ", "헤어질 결심", 2022),
         ("ㅎㅇㅈ", "헤어질 결심", 2022),
+        ("ㅎㅇㅈㄳ", "헤어질 결심", 2022),
         ("ㄱㅅㅊ", "기생충", 2019),
         ("그녀", "그녀", 2013),
         ("올드보이", "올드보이", 2003),
@@ -125,3 +162,12 @@ def test_shipped_list_answers_popular_films(
 ) -> None:
     best = shipped_index.search(query, 1)[0]
     assert (best.title, best.year) == (title, year)
+
+
+def test_no_shipped_film_is_mistaken_for_a_namesake(shipped_index: FilmIndex) -> None:
+    for film in (entry.film for entry in shipped_index._entries):
+        if not film.directors:
+            continue
+        found = shipped_index.find(TitleCandidate((film.title,), film.directors[0], film.year))
+        # Two films are in Wikidata twice, so compare the facts and not the id.
+        assert found and found.year == film.year and set(found.directors) & set(film.directors)
