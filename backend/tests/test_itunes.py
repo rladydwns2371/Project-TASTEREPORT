@@ -1,14 +1,11 @@
-from collections import Counter
-
 import httpx
 import pytest
 from conftest import run_with_transport
 
 from app.core.config import Settings
 from app.providers import itunes
-from app.providers.errors import CatalogProviderRateLimitError
+from app.providers.errors import CatalogProviderRateLimitError, CatalogProviderUnavailableError
 from app.providers.itunes import ItunesMusicProvider, MusicEntity
-from app.providers.matching import TitleCandidate
 
 THROUGH_THE_NIGHT = {
     "artistId": 1,
@@ -144,77 +141,59 @@ def test_joint_release_does_not_rename_the_artist(settings: Settings) -> None:
     assert result.items[0].title == "IU"
 
 
-def test_verify_needs_both_the_title_and_the_artist(settings: Settings) -> None:
-    calls: Counter[str] = Counter()
+def test_the_songs_of_several_artists_take_one_lookup(settings: Settings) -> None:
+    def song(track_id: int, title: str, artist_id: int = 1, **more: object) -> dict[str, object]:
+        names = {"trackId": track_id, "trackName": title, "artistId": artist_id}
+        return {**GOOD_DAY, **names, "artistName": "IU" if artist_id == 1 else "GRAY", **more}
+
+    rows = [
+        {"wrapperType": "artist", "artistId": 1, "artistName": "IU"},
+        song(102, "Good Day"),
+        song(110, "Good Day (Japanese Version)"),
+        song(111, "Loud", trackExplicitness="explicit"),
+        song(112, "Good Day (Karaoke Version)"),
+        song(101, "Through the Night"),
+        song(120, "Someone Else's Song", 3),
+        song(130, "Just Like the Rain", 2),
+    ]
+    artists = {
+        "아이유": [
+            {"artistId": 1, "artistName": "IU"},
+            {"artistId": 9, "artistName": "IU Tribute"},
+        ],
+        "GRAY": [{"artistId": 2, "artistName": "GRAY"}],
+        "없는 가수": [],
+    }
+    lookups: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        calls[request.url.path] += 1
-        if request.url.path == "/lookup":
-            return korean_store(request)
-        return results(THROUGH_THE_NIGHT, GOOD_DAY)
+        params = request.url.params
+        if request.url.path == "/search":
+            # Asked for one, Apple names somebody else than it puts first in a longer list.
+            assert int(params["limit"]) > 1
+            return results(*artists[params["term"]])
+        lookups.append(params["id"])
+        return korean_store(request) if params["country"] == "KR" else results(*rows)
 
-    matches = run_with_transport(
-        handler,
-        lambda client: ItunesMusicProvider(settings, client).verify(
-            [
-                TitleCandidate(("좋은 날",), "아이유"),
-                TitleCandidate(("밤편지",), "윤하"),
-                TitleCandidate(("없는 노래",), "아이유"),
-            ]
-        ),
+    songs = run_with_transport(
+        handler, lambda client: ItunesMusicProvider(settings, client).songs_by([*artists])
     )
-    assert [match.title if match else None for match in matches] == ["좋은 날", None, None]
-    # One search per song, but a single lookup for all Korean names.
-    assert calls == {"/search": 3, "/lookup": 1}
+    assert {name: [song.title for song in own] for name, own in songs.items()} == {
+        "아이유": ["좋은 날", "밤편지"],
+        "GRAY": ["Just Like the Rain"],
+    }
+    assert lookups == ["1,2", "102,101,130"]
 
 
-def test_apple_decides_who_an_artist_written_in_another_script_is(settings: Settings) -> None:
-    def song(track_id: int, title: str, artist_id: int, artist: str) -> dict[str, object]:
-        names = {"trackName": title, "artistName": artist}
-        return {**GOOD_DAY, "trackId": track_id, "artistId": artist_id, **names}
-
-    cover = song(302, "DDU-DU DDU-DU", 9, "Mishi Chwan")
-    songs = {"TT": [song(301, "TT", 8, "Cover Band"), song(300, "TT", 7, "TWICE")]}
-    asked: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/lookup":
-            return results({**cover, "artistName": "미시 찬"})
-        term = request.url.params["term"]
-        if request.url.params["entity"] == "musicArtist":
-            asked.append(term)
-            return results({"artistId": 7, "artistName": "TWICE"})
-        return results(*songs.get(term.split()[0], [cover]))
-
-    matches = run_with_transport(
-        handler,
-        lambda client: ItunesMusicProvider(settings, client).verify(
-            [
-                TitleCandidate(("TT",), "트와이스"),
-                TitleCandidate(("TT",), "Wonder Girls"),
-                TitleCandidate(("DDU-DU DDU-DU",), "BLACKPINK", 2018),
-                TitleCandidate(("DDU-DU DDU-DU",), "블랙핑크", 2018),
-            ]
-        ),
-    )
-    assert [match.subtitle if match else None for match in matches] == ["TWICE", None, None, None]
-    # Names that can be compared need no further request.
-    assert asked == ["트와이스"]
-
-
-def test_the_plain_version_is_suggested_before_a_remix(settings: Settings) -> None:
-    remix = {**GOOD_DAY, "trackId": 303, "trackName": "Good Day (Holiday Remix)"}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        return korean_store(request) if request.url.path == "/lookup" else results(remix, GOOD_DAY)
-
-    matches = run_with_transport(
-        handler,
-        lambda client: ItunesMusicProvider(settings, client).verify(
-            [TitleCandidate(("Good Day",), "IU"), TitleCandidate(("좋은 날",), "아이유")]
-        ),
-    )
-    assert [match.provider_id if match else None for match in matches] == ["102", "102"]
+@pytest.mark.parametrize("answer", [httpx.Response(500), httpx.Response(200, json={"results": []})])
+def test_a_list_of_songs_needs_at_least_one_artist(
+    answer: httpx.Response, settings: Settings
+) -> None:
+    with pytest.raises(CatalogProviderUnavailableError):
+        run_with_transport(
+            lambda _: answer,
+            lambda client: ItunesMusicProvider(settings, client).songs_by(["아이유"]),
+        )
 
 
 def test_korean_title_is_borrowed_from_another_release_of_the_song(settings: Settings) -> None:
@@ -232,20 +211,14 @@ def test_korean_title_is_borrowed_from_another_release_of_the_song(settings: Set
             return results({**cover, "trackName": "한 페이지가 될 수 있게", "artistName": "이젤"})
         return results(original, cover, unrelated)
 
-    async def main(client: httpx.AsyncClient) -> tuple[list[str], list[str | None], str | None]:
+    async def main(client: httpx.AsyncClient) -> tuple[list[str], str]:
         provider = ItunesMusicProvider(settings, client)
         found = await provider.search("한 페이지가 될 수 있게 DAY6", "track", 15)
-        matches = await provider.verify([TitleCandidate(("한 페이지가 될 수 있게",), "DAY6")])
         other = await provider.search("Time of Our Life", "track", 15)
-        return (
-            [item.title for item in found.items],
-            [match.provider_id if match else None for match in matches],
-            other.items[0].title,
-        )
+        return [item.title for item in found.items], other.items[0].title
 
-    titles, matched_ids, title_for_english_query = run_with_transport(handler, main)
+    titles, title_for_english_query = run_with_transport(handler, main)
     assert titles == ["한 페이지가 될 수 있게", "한 페이지가 될 수 있게", "Zombie"]
-    assert matched_ids == ["201"]
     # Nothing in this query confirms the Korean title, so the catalog's own title stays.
     assert title_for_english_query == "Time of Our Life"
 

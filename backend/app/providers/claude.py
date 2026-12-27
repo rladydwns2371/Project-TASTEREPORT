@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import partial
 
@@ -16,11 +16,9 @@ from anthropic import (
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
-from app.core.text import clip
 from app.prompts.common import COMMON_SYSTEM_PROMPT
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
-from app.prompts.recommendations import RECOMMENDATION_PROMPT
 from app.providers.ai_errors import (
     AnalysisError,
     AnalysisInvalidOutputError,
@@ -30,20 +28,15 @@ from app.providers.ai_errors import (
     AnalysisUnavailableError,
 )
 from app.providers.errors import CatalogProviderError
-from app.providers.itunes import ItunesMusicProvider
-from app.providers.matching import TitleCandidate, normalize_title
-from app.providers.wikidata import WikidataMovieProvider
-from app.schemas.catalog import CatalogItem
 from app.schemas.reports import (
     AnalyzeRequest,
     MovieCard,
     MusicCard,
-    RecommendationCandidate,
-    RecommendationDraft,
     RecommendationResponse,
     ReportResponse,
     VerifiedRecommendation,
 )
+from app.services.recommendations import SHOWN, suggest_films, suggest_songs
 from app.services.report_analysis import build_analysis_payload, to_report
 
 logger = logging.getLogger(__name__)
@@ -57,7 +50,6 @@ TIMEOUT_SECONDS = 25.0
 # seconds instead of 4, or was cut off. The prompts have it write down the evidence before the
 # finding, which serves the same purpose. The 5.6 models reject a request to stop thinking.
 MODELS_THAT_WRITE_RIGHT_AWAY = {"claude-haiku-5-5"}
-SHOWN_RECOMMENDATIONS = 3
 
 
 class ClaudeAnalysisProvider:
@@ -128,7 +120,9 @@ class ClaudeAnalysisProvider:
             # it stays out of the log.
             problems = [(error["loc"], error["type"]) for error in exc.errors(include_input=False)]
             logger.warning("Claude answer broke the shape=%s problems=%s", shape.__name__, problems)
-            self._note("claude", started_at, "invalid answer")
+            # Names of a field and a rule only, such as `first.reason.string_too_long`.
+            where, rule = problems[0]
+            self._note("claude", started_at, f"invalid {'.'.join(map(str, (*where, rule)))}")
             raise AnalysisInvalidOutputError("answer does not fit the schema") from exc
         if response.parsed_output is None:
             logger.warning(
@@ -162,22 +156,17 @@ class ClaudeAnalysisProvider:
             return await _once_more_if_broken(write_card)
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
-        """Three works that exist. Claude is asked for others when too few can be confirmed."""
-        payload = build_analysis_payload(request)
-        suggested: list[RecommendationCandidate] = []
         confirmed: list[VerifiedRecommendation] = []
+        suggest = suggest_films if request.theme == "movie" else suggest_songs
         try:
             async with self._claude() as client:
-                for _ in range(2):
-                    content = payload + _ask_for_others(suggested, confirmed)
-                    ask = partial(
-                        self._ask, client, RECOMMENDATION_PROMPT, content, RecommendationDraft
+
+                async def ask[T: BaseModel](system: str, content: str, shape: type[T]) -> T:
+                    return await _once_more_if_broken(
+                        partial(self._ask, client, system, content, shape)
                     )
-                    draft = await _once_more_if_broken(ask)
-                    suggested += draft.candidates
-                    confirmed += await self._confirm(request, draft, confirmed)
-                    if len(confirmed) >= SHOWN_RECOMMENDATIONS:
-                        break
+
+                await suggest(request, confirmed, ask=ask, note=self._note, settings=self.settings)
         except (AnalysisError, CatalogProviderError) as exc:
             logger.warning(
                 "Recommendations cut short theme=%s error=%s confirmed=%d",
@@ -192,14 +181,9 @@ class ClaudeAnalysisProvider:
                     complete=False,
                     message="추천작이 실제로 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
                 )
-        logger.info(
-            "Recommendations prepared theme=%s suggested=%d confirmed=%d",
-            request.theme,
-            len(suggested),
-            len(confirmed),
-        )
-        if len(confirmed) >= SHOWN_RECOMMENDATIONS:
-            return RecommendationResponse(items=confirmed[:SHOWN_RECOMMENDATIONS], complete=True)
+        logger.info("Recommendations theme=%s steps=%s", request.theme, self.timings)
+        if len(confirmed) >= SHOWN:
+            return RecommendationResponse(items=confirmed[:SHOWN], complete=True)
         return RecommendationResponse(
             items=confirmed,
             complete=False,
@@ -210,72 +194,6 @@ class ClaudeAnalysisProvider:
             ),
         )
 
-    async def _confirm(
-        self,
-        request: AnalyzeRequest,
-        draft: RecommendationDraft,
-        confirmed: Sequence[VerifiedRecommendation],
-    ) -> list[VerifiedRecommendation]:
-        """The suggestions that exist in a real catalog and are new to the visitor."""
-        candidates = draft.in_market
-        if not candidates:
-            return []
-        lookups = [
-            TitleCandidate(
-                titles=tuple(dict.fromkeys((item.title, item.display_title))),
-                creator=item.creator,
-                release_year=item.release_year,
-            )
-            for item in candidates
-        ]
-        started_at = time.perf_counter()
-        matches = (
-            await WikidataMovieProvider(self.settings).verify(lookups)
-            if request.theme == "movie"
-            else await ItunesMusicProvider(self.settings).verify(lookups)
-        )
-
-        contents = [content for answer in request.answers for content in answer.contents]
-        picked_ids = {(content.provider, content.provider_id) for content in contents}
-        seen_titles = {normalize_title(content.title) for content in contents}
-        for item in confirmed:
-            seen_titles |= _titles(item.display_title, item.title)
-        items: list[VerifiedRecommendation] = []
-        for candidate, match in zip(candidates, matches, strict=True):
-            if match is None or (match.provider, match.provider_id) in picked_ids:
-                continue
-            titles = _titles(match.title, match.original_title)
-            if titles & seen_titles:
-                continue
-            seen_titles |= titles
-            items.append(_to_recommendation(candidate, match))
-        found = sum(match is not None for match in matches)
-        self._note(
-            "catalog",
-            started_at,
-            f"{len(draft.candidates)} suggested, {len(candidates)} of the right origin, "
-            f"{found} found, {len(items)} new",
-        )
-        return items
-
-
-def _titles(*titles: str | None) -> set[str]:
-    return {key for title in titles if title and (key := normalize_title(title))}
-
-
-def _ask_for_others(
-    suggested: Sequence[RecommendationCandidate], confirmed: Sequence[VerifiedRecommendation]
-) -> str:
-    """What the second request adds. Without the names Claude would suggest the same works again."""
-    if not suggested:
-        return ""
-    names = ", ".join(f"{item.display_title}({item.creator or '?'})" for item in suggested)
-    return (
-        f"\n\n앞서 받은 후보 {len(suggested)}개 가운데 {len(confirmed)}개만 쓸 수 있었습니다. 나머지는 "
-        "카탈로그에 없거나, 이미 고른 작품이거나, origin이 picked와 달랐습니다. 다음 후보를 "
-        f"모두 빼고, 실제로 있다고 확신하는 널리 알려진 다른 작품으로 5개를 새로 적으세요: {names}"
-    )
-
 
 async def _once_more_if_broken[T](ask: Callable[[], Awaitable[T]]) -> T:
     """An answer that breaks a rule is rare, and the next one is usually fine."""
@@ -284,31 +202,3 @@ async def _once_more_if_broken[T](ask: Callable[[], Awaitable[T]]) -> T:
     except AnalysisInvalidOutputError as exc:
         logger.info("Asking Claude once more after: %s", exc)
         return await ask()
-
-
-def _to_recommendation(
-    candidate: RecommendationCandidate, match: CatalogItem
-) -> VerifiedRecommendation:
-    """Facts come from the catalog. Only the reason, origin and genre come from the model."""
-    if match.item_type == "movie":
-        credit = match.image_credit
-        creator = match.detail
-        credit_label = clip(f"{credit.creator} · {credit.license}", 300) if credit else None
-        credit_url = str(credit.source_url) if credit else None
-    else:
-        creator = match.subtitle
-        credit_label = "Apple iTunes" if match.image_url else None
-        credit_url = str(match.external_url) if match.image_url and match.external_url else None
-    return VerifiedRecommendation(
-        title=clip(match.original_title or match.title, 120),
-        display_title=clip(match.title, 120),
-        creator=clip(creator, 120) if creator else None,
-        release_year=match.release_year,
-        reason=candidate.reason,
-        origin=candidate.origin,
-        genre=candidate.genre,
-        image_url=str(match.image_url) if match.image_url else None,
-        external_url=str(match.external_url) if match.external_url else None,
-        image_credit_label=credit_label,
-        image_credit_url=credit_url,
-    )

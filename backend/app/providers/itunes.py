@@ -15,10 +15,8 @@ from app.providers.errors import (
     CatalogProviderUnavailableError,
 )
 from app.providers.matching import (
-    TitleCandidate,
     contains_hangul,
     normalize_title,
-    same_creator,
     same_title,
 )
 from app.schemas.catalog import CatalogAttribution, CatalogItem, CatalogSearchResponse
@@ -28,8 +26,10 @@ RawResult = dict[str, Any]
 
 _CACHE_TTL_SECONDS = 60 * 60.0
 _MAX_ARTISTS = 8
-_TRACKS_PER_CANDIDATE = 10
 _SONGS_PER_ARTIST = 3
+# Joint releases, repeats and explicit versions fall out of what a lookup returns.
+_SONGS_PER_LOOKUP = 20
+_SONGS_TO_CHOOSE_FROM = 8
 # iTunes documents about 20 calls a minute and sends no Retry-After with its 403.
 _BLOCK_SECONDS = 20
 
@@ -99,90 +99,46 @@ class ItunesMusicProvider:
         _cache.set(cache_key, result, ttl_seconds=PARTIAL_TTL_SECONDS if is_partial else None)
         return result
 
-    async def verify(self, candidates: Sequence[TitleCandidate]) -> list[CatalogItem | None]:
-        """Confirm suggested songs: the title and the artist both have to be in the catalog."""
+    async def songs_by(self, artists: Sequence[str]) -> dict[str, list[CatalogItem]]:
+        """The best known songs of each artist. The names may be in any script."""
         _cooldown.raise_if_active()
-        searches = await asyncio.gather(
-            *(
-                self._search_songs(
-                    f"{candidate.titles[0]} {candidate.creator or ''}".strip(),
-                    limit=_TRACKS_PER_CANDIDATE,
-                )
-                for candidate in candidates
-            ),
-            return_exceptions=True,
+        found = await asyncio.gather(*(self._find_artist_id(name) for name in artists))
+        ids = {name: artist_id for name, artist_id in zip(artists, found, strict=True) if artist_id}
+        if not ids:
+            raise CatalogProviderUnavailableError("iTunes found none of the artists")
+        # One request answers for all of them.
+        rows = await self._get_results(
+            "/lookup",
+            {
+                "id": ",".join(map(str, dict.fromkeys(ids.values()))),
+                "entity": "song",
+                "limit": _SONGS_PER_LOOKUP,
+                "lang": "ko_kr",
+            },
         )
-        failures = [result for result in searches if isinstance(result, BaseException)]
-        for failure in failures:
-            if not isinstance(failure, CatalogProviderError):
-                raise failure
-        if failures and len(failures) == len(searches):
-            raise failures[0]
-        songs = [[] if isinstance(result, BaseException) else result for result in searches]
-        korean = await self._korean_details([raw for group in songs for raw in group]) or {}
-        return await asyncio.gather(
-            *(
-                self._confirm(candidate, group, korean)
-                for candidate, group in zip(candidates, songs, strict=True)
-            )
-        )
-
-    async def _confirm(
-        self,
-        candidate: TitleCandidate,
-        songs: Sequence[RawResult],
-        korean: Mapping[Any, RawResult],
-    ) -> CatalogItem | None:
-        shared_titles = self._shared_korean_titles(songs, korean)
-        wanted = {title.casefold() for title in candidate.titles}
-
-        def is_other_version(raw: RawResult) -> bool:
-            """`Dynamite (Holiday Remix)` is the same song, but `Dynamite` is the one that was meant."""
-            versions = (raw, korean.get(raw.get("trackId"), {}))
-            return all(str(item.get("trackName")).casefold() not in wanted for item in versions)
-
-        unreadable: list[tuple[RawResult, str]] = []
-        for raw in sorted(songs, key=is_other_version):
-            local = korean.get(raw.get("trackId"), {})
-            name = str(raw.get("trackName") or "")
-            names = [
-                name,
-                str(local.get("trackName") or ""),
-                *shared_titles.get(normalize_title(name), []),
-            ]
-            matched = next(
-                (item for item in names for title in candidate.titles if same_title(item, title)),
-                None,
-            )
-            if not matched:
-                continue
-            artists = [str(item["artistName"]) for item in (raw, local) if item.get("artistName")]
-            if not candidate.creator or any(
-                same_creator(artist, candidate.creator) for artist in artists
-            ):
-                return self._to_track(raw, korean, known_as=matched)
-            is_korean = contains_hangul(candidate.creator)
-            if all(contains_hangul(artist) != is_korean for artist in artists):
-                unreadable.append((raw, matched))
-
-        if not candidate.creator or not unreadable:
-            return None
-        # Apple calls `트와이스` `TWICE`. Two scripts cannot be compared, but its artist search
-        # understands both. The name of a cover artist leads to somebody else.
-        artist_id = await self._find_artist_id(candidate.creator)
-        return next(
-            (
-                self._to_track(raw, korean, known_as=matched)
-                for raw, matched in unreadable
-                if artist_id and raw.get("artistId") == artist_id
-            ),
-            None,
-        )
+        songs: dict[Any, dict[str, RawResult]] = {}
+        for raw in rows:
+            is_usable = raw.get("trackId") and raw.get("trackExplicitness") != "explicit"
+            if is_usable and not self._is_obvious_non_original(raw):
+                # The same song often comes as a single and again on an album.
+                title = normalize_title(str(raw.get("trackName")))
+                songs.setdefault(raw.get("artistId"), {}).setdefault(title, raw)
+        listed = {
+            name: list(songs.get(artist_id, {}).values())[:_SONGS_TO_CHOOSE_FROM]
+            for name, artist_id in ids.items()
+        }
+        korean = await self._korean_details([raw for own in listed.values() for raw in own]) or {}
+        return {
+            name: [track for raw in own if (track := self._to_track(raw, korean))]
+            for name, own in listed.items()
+        }
 
     async def _find_artist_id(self, name: str) -> Any:
+        # The first of five is the one people mean. Asked for a single `GRAY`, Apple answers with
+        # a British namesake of the Korean producer.
         try:
             artists = await self._get_results(
-                "/search", {"term": name, "entity": "musicArtist", "limit": 1, "lang": "ko_kr"}
+                "/search", {"term": name, "entity": "musicArtist", "limit": 5, "lang": "ko_kr"}
             )
         except CatalogProviderError:
             return None

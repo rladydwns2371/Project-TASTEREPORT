@@ -96,6 +96,7 @@ class FilmIndex:
             for film in ordered
             for title, original in _spellings(film)
         ]
+        self._by_id = {film.item_id: film for film in ordered}
         self._by_name: dict[str, list[IndexedFilm]] = {}
         for entry in self._entries:
             for keys in {entry.title_keys, entry.original_keys} - {""}:
@@ -120,6 +121,9 @@ class FilmIndex:
                 )
                 for row in rows
             )
+
+    def get(self, item_id: str) -> IndexedFilm | None:
+        return self._by_id.get(item_id)
 
     def search(self, query: str, limit: int) -> list[IndexedFilm]:
         if is_initials_query(query):
