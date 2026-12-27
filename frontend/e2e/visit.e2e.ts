@@ -205,7 +205,8 @@ test('every answer is within reach on a small screen', async ({ page, isMobile }
     for (let number = 1; number <= count; number += 1) {
       await page.goto(`/#/${theme}/question/${number}`)
       await expect(page).toHaveTitle(new RegExp(`^${number}/${count} `))
-      expect(await roomAboveButtons(), `${theme} ${number}`).toBeGreaterThanOrEqual(0)
+      // Until its font is there, the text is taller for a moment.
+      await expect.poll(roomAboveButtons, { message: `${theme} ${number}` }).toBeGreaterThanOrEqual(0)
     }
   }
 })
