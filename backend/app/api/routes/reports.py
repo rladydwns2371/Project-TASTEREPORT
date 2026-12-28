@@ -9,6 +9,7 @@ from app.providers.ai_errors import AnalysisError
 from app.providers.claude import ClaudeAnalysisProvider
 from app.schemas.reports import (
     AnalyzeRequest,
+    FanLineResponse,
     MovieCardReport,
     MusicCardReport,
     RecommendationResponse,
@@ -73,5 +74,24 @@ async def recommend_report(
             ),
             retryable=is_configured,
         )
+    finally:
+        response.headers["Server-Timing"] = ", ".join(provider.timings)
+
+
+@router.post("/{theme}/fan-line", response_model=FanLineResponse)
+async def fan_line_report(
+    theme: str,
+    request: AnalyzeRequest,
+    response: Response,
+    provider: Annotated[ClaudeAnalysisProvider, Depends(get_analysis_provider)],
+) -> FanLineResponse | JSONResponse:
+    if theme not in {"movie", "music"} or request.theme != theme:
+        return error_response(422, "VALIDATION_ERROR", "테마와 답변 형식이 일치하지 않습니다.")
+    try:
+        return await provider.write_fan_line(request)
+    except AnalysisError as exc:
+        # An extra. The report is complete without it, so nobody has to hear of the failure.
+        logger.warning("Fan line unavailable theme=%s error=%s", theme, type(exc).__name__)
+        return FanLineResponse()
     finally:
         response.headers["Server-Timing"] = ", ".join(provider.timings)

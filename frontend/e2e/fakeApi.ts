@@ -101,6 +101,8 @@ const PICKS = ['컨택트', '벌새', '그래비티'].map((title) => ({
   reason: '큰 세계 안에서 한 사람의 마음을 따라가요.',
 }))
 
+const FAN_LINE = { about: '인터스텔라', line: '낮잠이 길어지면 다른 행성에 다녀왔다고 말해요.' }
+
 type FakeApi = {
   /** How long the card takes. */
   delay?: number
@@ -112,6 +114,10 @@ type FakeApi = {
   picksDelay?: number
   /** How many recommendations the catalog confirms. */
   picks?: number
+  /** How long the line for fans takes. */
+  fanLineDelay?: number
+  /** The server knows nothing about the favourite. */
+  hasNoFanLine?: boolean
   /** The catalog turns every search away. */
   isBusy?: boolean
 }
@@ -119,6 +125,7 @@ type FakeApi = {
 /** Answers every request of the app, so the tests need no backend, network or API key. */
 export async function fakeApi(page: Page, options: FakeApi = {}) {
   const { delay = 300, isRuleBased = false, picksDelay = 0, picks = PICKS.length, isBusy = false } = options
+  const { fanLineDelay = 0, hasNoFanLine = false } = options
   let { failures = 0 } = options
   await page.route(/^http:\/\/[^/]+\/api\//, async (route) => {
     const url = new URL(route.request().url())
@@ -142,6 +149,11 @@ export async function fakeApi(page: Page, options: FakeApi = {}) {
       failures -= 1
       // The page may have cancelled the request in the meantime.
       return route.fulfill(failures < 0 ? { json } : { status: 500, json: {} }).catch(() => undefined)
+    }
+    if (action === 'fan-line') {
+      await new Promise((resolve) => setTimeout(resolve, fanLineDelay))
+      const json = hasNoFanLine ? { about: null, line: null } : FAN_LINE
+      return route.fulfill({ json }).catch(() => undefined)
     }
     await new Promise((resolve) => setTimeout(resolve, picksDelay))
     const complete = picks === PICKS.length

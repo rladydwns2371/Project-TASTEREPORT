@@ -1,0 +1,25 @@
+/* Set apart by a rule in the colour of the text, like the other parts of the report. */
+.fanLine {
+  max-width: 34em;
+  min-height: calc(18px + 1.5 * 0.93rem + 6px + 3.1 * 1.18rem);
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1.5px solid currentcolor;
+}
+
+.about {
+  font-size: 0.93rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.line {
+  margin-top: 4px;
+  font-size: 1.18rem;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.fanLine[aria-busy='true'] .line {
+  font-weight: 500;
+}

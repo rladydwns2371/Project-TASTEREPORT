@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { toHash } from '../../app/routes'
 import type { FallbackReason, Report } from '../../api/reports'
-import { isLoadingPicks, reloadPicks } from '../../session/analysis'
+import { isLoadingPicks, loadFanLine, reloadPicks } from '../../session/analysis'
 import { nextStep } from '../../session/nextStep'
 import { isResultCurrent, useSession, type Result } from '../../session/store'
 import { PALETTES, toneStyle } from '../../shared/palettes'
@@ -15,6 +15,7 @@ import { analyze } from '../analysis/analyze'
 import { SharePanel } from '../share-card/SharePanel'
 import { AxisList } from './AxisList'
 import { EvidenceList } from './EvidenceList'
+import { FanLine } from './FanLine'
 import { MovieScore } from './MovieScore'
 import { MusicProfile } from './MusicProfile'
 import { PickList } from './PickList'
@@ -30,7 +31,7 @@ export function ReportScreen({ theme }: { theme: Theme }) {
 type ReportPageProps = { theme: Theme; result: Result; isCurrent: boolean }
 
 function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
-  const { report, picks } = result
+  const { report, picks, fanLine } = result
   const { character } = report
   const hasNotice = !isCurrent || report.fallbackReason !== null
   const headingRef = useScreenFocus<HTMLHeadingElement>()
@@ -40,6 +41,9 @@ function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
   useEffect(() => {
     if (picks.status === 'loading' && !isLoadingPicks(theme.id)) reloadPicks(theme.id)
   }, [picks.status, theme.id])
+  useEffect(() => {
+    if (fanLine === undefined) loadFanLine(theme.id)
+  }, [fanLine, theme.id])
 
   return (
     <div className={styles.page} style={toneStyle(PALETTES[report.palette])}>
@@ -69,6 +73,7 @@ function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
               <li key={keyword}>#{keyword}</li>
             ))}
           </ul>
+          <FanLine fanLine={fanLine} />
         </header>
 
         <div className={styles.body}>
@@ -101,7 +106,7 @@ function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
 
         <footer className={styles.footer}>
           <OtherTheme theme={THEMES[theme.id === 'movie' ? 'music' : 'movie']} />
-          <Disclaimer report={report} />
+          <Disclaimer hasFanLine={Boolean(fanLine)} report={report} />
           <RestartButton theme={theme} />
         </footer>
       </main>
@@ -154,7 +159,7 @@ function OtherTheme({ theme }: { theme: Theme }) {
   )
 }
 
-function Disclaimer({ report }: { report: Report }) {
+function Disclaimer({ report, hasFanLine }: { report: Report; hasFanLine: boolean }) {
   return (
     <div className={styles.disclaimer}>
       <p>
@@ -162,6 +167,7 @@ function Disclaimer({ report }: { report: Report }) {
         {report.theme === 'movie'
           ? '성격이나 능력을 진단하지 않아요. 점수는 취향의 색이 얼마나 뚜렷한지를 재미로 매긴 숫자예요.'
           : '실제 나이나 성별, 성격을 판정하지 않아요. 희소성은 사용자 통계가 아니라 재미용 추정이에요.'}
+        {hasFanLine ? ' 팬끼리 통하는 이야기는 조사한 결과가 아니라 AI가 쓴 농담이에요.' : null}
       </p>
       <p>
         {report.fallbackReason ? '이 카드는 AI 없이 만들었어요. ' : '이 카드는 Claude가 답변을 읽고 만들었어요. '}

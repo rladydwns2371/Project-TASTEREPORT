@@ -11,6 +11,7 @@ from anthropic import AsyncAnthropic
 from app.core.config import Settings
 from app.providers import claude, itunes, wikidata
 from app.schemas.reports import AnalyzeRequest
+from app.services import fan_line
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -21,6 +22,7 @@ def _reset_provider_state() -> Iterator[None]:
     for provider in (itunes, wikidata):
         provider._cache.clear()
         provider._cooldown.clear()
+    fan_line._cache.clear()
     yield
 
 

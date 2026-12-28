@@ -1,4 +1,4 @@
-import type { Recommendation, Report } from '../api/reports'
+import type { FanLine, Recommendation, Report } from '../api/reports'
 import { createStore, useStore, type Store } from '../shared/store'
 import type { Answer, Answers, ThemeId } from '../themes'
 
@@ -15,6 +15,8 @@ export type Result = {
   /** The answers this report was made from. Later edits do not change it. */
   answers: Answers
   picks: Picks
+  /** `null` when there is none, missing until that is known. */
+  fanLine?: FanLine | null
   createdAt: number
 }
 
@@ -81,4 +83,9 @@ export function saveResult(themeId: ThemeId, result: Result) {
 export function savePicks(themeId: ThemeId, picks: Picks) {
   const { result } = sessions[themeId].get()
   if (result) saveResult(themeId, { ...result, picks })
+}
+
+export function saveFanLine(themeId: ThemeId, fanLine: FanLine | null) {
+  const { result } = sessions[themeId].get()
+  if (result) saveResult(themeId, { ...result, fanLine })
 }

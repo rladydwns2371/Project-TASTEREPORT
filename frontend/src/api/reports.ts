@@ -73,6 +73,9 @@ export type RecommendationResult = {
   retryable: boolean
 }
 
+/** What fans of the visitor's favourite recognise themselves in. */
+export type FanLine = { about: string; line: string }
+
 type ApiCard = {
   generated_by: 'claude' | 'fallback'
   fallback_reason: FallbackReason | null
@@ -235,4 +238,14 @@ export async function requestRecommendations(
     message: body.message ?? undefined,
     retryable: body.retryable,
   }
+}
+
+/** `null` when the server has nothing to say about the favourite. */
+export async function requestFanLine(
+  theme: Theme,
+  answers: Answers,
+  signal: AbortSignal,
+): Promise<FanLine | null> {
+  const { about, line } = await post<Partial<FanLine>>(theme.id, 'fan-line', theme, answers, signal)
+  return about && line ? { about, line } : null
 }

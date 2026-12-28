@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.prompts.common import CARD_REMINDER, COMMON_SYSTEM_PROMPT
+from app.prompts.fan_line import FAN_LINE_PROMPT
 from app.prompts.movie import MOVIE_PROMPT
 from app.prompts.music import MUSIC_PROMPT
 from app.providers.ai_errors import (
@@ -29,11 +30,14 @@ from app.providers.ai_errors import (
 from app.providers.errors import CatalogProviderError
 from app.schemas.reports import (
     AnalyzeRequest,
+    FanLineDraft,
+    FanLineResponse,
     MovieCard,
     MusicCard,
     RecommendationResponse,
     ReportResponse,
 )
+from app.services import fan_line
 from app.services.recommendations import SHOWN, suggest
 from app.services.report_analysis import build_analysis_payload, to_report
 
@@ -80,11 +84,16 @@ class ClaudeAnalysisProvider:
             await client.close()
 
     async def _ask[T: BaseModel](
-        self, client: AsyncAnthropic, system: str, content: str, shape: type[T]
+        self,
+        client: AsyncAnthropic,
+        system: str,
+        content: str,
+        shape: type[T],
+        model: str | None = None,
     ) -> T:
         """One answer in the given shape. Whatever goes wrong becomes one of our own errors."""
         started_at = time.perf_counter()
-        model = self.settings.anthropic_model
+        model = model or self.settings.anthropic_model
         try:
             response = await client.messages.parse(
                 model=model,
@@ -152,6 +161,25 @@ class ClaudeAnalysisProvider:
                 return to_report(request, await self._ask(client, system, content, output_model))
 
             return await _once_more_if_broken(write_card)
+
+    async def write_fan_line(self, request: AnalyzeRequest) -> FanLineResponse:
+        """One sentence that fans of the visitor's favourite recognise themselves in."""
+        work = fan_line.find_favorite(request)
+        if work is None:
+            return FanLineResponse()
+        is_remembered, line = fan_line.recall(work)
+        if not is_remembered:
+            async with self._claude() as client:
+                draft = await self._ask(
+                    client,
+                    FAN_LINE_PROMPT,
+                    fan_line.build_fan_line_payload(work),
+                    FanLineDraft,
+                    self.settings.fan_line_model,
+                )
+            line = fan_line.usable_line(draft)
+            fan_line.remember(work, line)
+        return FanLineResponse(about=work.title, line=line) if line else FanLineResponse()
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
         try:

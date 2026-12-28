@@ -102,3 +102,36 @@ test('a card that cannot be drawn again stays as it was', async ({ page }) => {
   await page.waitForTimeout(700)
   await expect(card).toBeVisible()
 })
+
+test('the line for fans arrives without moving the report', async ({ page }) => {
+  await fakeApi(page, { fanLineDelay: 2500 })
+  await openWith(page, 'movie', MOVIE_ANSWERS, 'review')
+  await page.getByRole('button', { name: '내 취향 분석하기' }).click()
+  const next = page.getByRole('heading', { name: '이 답변에서 읽었어요' })
+  await expect(page.getByText('통하는 이야기를 떠올리고 있어요.')).toBeVisible()
+  await look(page)
+  const top = (await next.boundingBox())?.y
+  await expect(page.getByText('‘인터스텔라’ 팬끼리는 알죠')).toBeVisible()
+  expect((await next.boundingBox())?.y).toBe(top)
+  // It is a joke, and the report says so.
+  await expect(page.getByText('AI가 쓴 농담이에요')).toBeVisible()
+})
+
+test('the line for fans comes after a reload in the middle of it', async ({ page }) => {
+  await fakeApi(page, { fanLineDelay: 1500 })
+  await openWith(page, 'movie', MOVIE_ANSWERS, 'review')
+  await page.getByRole('button', { name: '내 취향 분석하기' }).click()
+  await isAt(page, 'movie/report')
+  await page.reload()
+  await expect(page.getByText('‘인터스텔라’ 팬끼리는 알죠')).toBeVisible()
+})
+
+test('a favourite that the server does not know leaves no gap', async ({ page }) => {
+  await fakeApi(page, { hasNoFanLine: true })
+  await openWith(page, 'movie', MOVIE_ANSWERS, 'review')
+  await page.getByRole('button', { name: '내 취향 분석하기' }).click()
+  await isAt(page, 'movie/report')
+  await expect(page.getByRole('heading', { name: '컨택트' })).toBeVisible()
+  await expect(page.getByText('팬끼리는 알죠')).toHaveCount(0)
+  await expect(page.getByText('AI가 쓴 농담이에요')).toHaveCount(0)
+})

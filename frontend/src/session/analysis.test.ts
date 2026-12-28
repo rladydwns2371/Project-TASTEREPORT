@@ -131,6 +131,51 @@ describe('startAnalysis', () => {
   })
 })
 
+describe('the line for fans', () => {
+  const FAN_LINE = { about: '컨택트', line: '원만 보면 읽으려고 해요.' }
+  const fanLine = () => store.sessions.movie.get().result?.fanLine
+  const openReport = async () => {
+    const done = analysis.startAnalysis('movie')
+    reply('analyze').send(200, CARD)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await done
+  }
+
+  it('does not hold up the report and is added when it arrives', async () => {
+    await openReport()
+    expect(fanLine()).toBeUndefined()
+    // The report asks for it when it opens. One request is enough.
+    analysis.loadFanLine('movie')
+    expect(reply('fan-line', 1)).toBeUndefined()
+    reply('fan-line').send(200, FAN_LINE)
+    await settle()
+    expect(fanLine()).toEqual(FAN_LINE)
+  })
+
+  it('is left out when it fails or when there is none', async () => {
+    for (const [status, body] of [[500, {}], [200, { about: null, line: null }]] as const) {
+      replies = []
+      await openReport()
+      reply('fan-line').send(status, body)
+      await settle()
+      expect(fanLine()).toBeNull()
+    }
+  })
+
+  it('can be asked for again after a second analysis was stopped', async () => {
+    await openReport()
+    void analysis.startAnalysis('movie')
+    expect(reply('fan-line').signal.aborted).toBe(true)
+    analysis.cancelAnalysis('movie')
+    await settle()
+    expect(fanLine()).toBeUndefined()
+    analysis.loadFanLine('movie')
+    reply('fan-line', 2).send(200, FAN_LINE)
+    await settle()
+    expect(fanLine()).toEqual(FAN_LINE)
+  })
+})
+
 describe('reloadPicks', () => {
   it('keeps what is there until something better arrives', async () => {
     const done = analysis.startAnalysis('movie')

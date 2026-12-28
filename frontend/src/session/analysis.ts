@@ -1,8 +1,8 @@
 import { ApiError, isAbort } from '../api/client'
-import { requestRecommendations, requestReport } from '../api/reports'
+import { requestFanLine, requestRecommendations, requestReport, type FanLine } from '../api/reports'
 import { createStore, useStore, type Store } from '../shared/store'
 import { THEMES, type Answers, type ThemeId } from '../themes'
-import { EMPTY_SESSION, savePicks, saveResult, sessions, type Picks } from './store'
+import { EMPTY_SESSION, saveFanLine, savePicks, saveResult, sessions, type Picks } from './store'
 
 export type Analysis =
   | { status: 'idle' }
@@ -26,6 +26,7 @@ const analyses: Record<ThemeId, Store<Analysis>> = {
 }
 const cardRequests: Partial<Record<ThemeId, AbortController>> = {}
 const picksRequests: Partial<Record<ThemeId, AbortController>> = {}
+const fanLineRequests: Partial<Record<ThemeId, AbortController>> = {}
 
 export const useAnalysis = (themeId: ThemeId) => useStore(analyses[themeId])
 export const getAnalysis = (themeId: ThemeId) => analyses[themeId].get()
@@ -37,8 +38,9 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
   const card = new AbortController()
   cardRequests[themeId] = card
   analyses[themeId].set({ status: 'running', startedAt: Date.now() })
-  // Both requests start together, but only the card decides when the report opens.
+  // All requests start together, but only the card decides when the report opens.
   const picks = requestPicks(themeId, answers)
+  const fanLine = askFanLine(themeId, answers)
   const timer = window.setTimeout(
     () => card.abort(new ApiError('TIMEOUT', '분석이 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.')),
     REQUEST_LIMIT_MS,
@@ -51,11 +53,13 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
     if (card.signal.aborted) return false
     saveResult(themeId, { report, answers, picks: LOADING_PICKS, createdAt: Date.now() })
     void settlePicks(themeId, picks)
+    void settleFanLine(themeId, fanLine)
     analyses[themeId].set(IDLE)
     return true
   } catch (error) {
-    // Stop only the recommendations of this analysis. A newer one may be running by now.
+    // Stop only what belongs to this analysis. A newer one may be running by now.
     if (picksRequests[themeId] === picks.controller) abortPicks(themeId)
+    if (fanLineRequests[themeId] === fanLine.controller) abortFanLine(themeId)
     if (cardRequests[themeId] !== card || isAbort(error)) return false
     const message = error instanceof ApiError ? error.message : '분석 중에 문제가 생겼어요. 다시 시도해 주세요.'
     analyses[themeId].set({ status: 'failed', message })
@@ -67,7 +71,10 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
 }
 
 export function cancelAnalysis(themeId: ThemeId) {
-  if (analyses[themeId].get().status === 'running') abortPicks(themeId)
+  if (analyses[themeId].get().status === 'running') {
+    abortPicks(themeId)
+    abortFanLine(themeId)
+  }
   cardRequests[themeId]?.abort()
   delete cardRequests[themeId]
   analyses[themeId].set(IDLE)
@@ -86,6 +93,7 @@ export const isLoadingPicks = (themeId: ThemeId) => Boolean(picksRequests[themeI
 export function resetTheme(themeId: ThemeId) {
   cancelAnalysis(themeId)
   abortPicks(themeId)
+  abortFanLine(themeId)
   sessions[themeId].set(EMPTY_SESSION)
 }
 
@@ -130,4 +138,34 @@ async function settlePicks(themeId: ThemeId, { controller, done }: PicksRequest)
   const shown = sessions[themeId].get().result?.picks.items ?? []
   const isWorse = picks.items.length < shown.length
   savePicks(themeId, isWorse ? { ...picks, status: 'ready', items: shown, message: NOTHING_BETTER } : picks)
+}
+
+/** Asks for the line of a report that has none yet, because a reload or a new analysis stopped it. */
+export function loadFanLine(themeId: ThemeId) {
+  const { result } = sessions[themeId].get()
+  if (!result || result.fanLine !== undefined || fanLineRequests[themeId]) return
+  void settleFanLine(themeId, askFanLine(themeId, result.answers))
+}
+
+function abortFanLine(themeId: ThemeId) {
+  fanLineRequests[themeId]?.abort()
+  delete fanLineRequests[themeId]
+}
+
+type FanLineRequest = { controller: AbortController; done: Promise<FanLine | null> }
+
+function askFanLine(themeId: ThemeId, answers: Answers): FanLineRequest {
+  abortFanLine(themeId)
+  const controller = new AbortController()
+  fanLineRequests[themeId] = controller
+  // The report is complete without the line, so a failure only leaves it out.
+  const done = requestFanLine(THEMES[themeId], answers, controller.signal).catch(() => null)
+  return { controller, done }
+}
+
+async function settleFanLine(themeId: ThemeId, { controller, done }: FanLineRequest) {
+  const fanLine = await done
+  if (fanLineRequests[themeId] !== controller) return
+  delete fanLineRequests[themeId]
+  saveFanLine(themeId, fanLine)
 }

@@ -268,4 +268,20 @@ class RecommendationResponse(BaseModel):
     retryable: bool = True
 
 
+class FanLineDraft(BaseModel):
+    """Claude collects what it knows before it writes, so the line rests on something concrete."""
+
+    is_known: bool
+    facts: list[str]
+    drafts: list[str]
+    line: str | None
+
+
+class FanLineResponse(BaseModel):
+    """Both are empty when there is nothing to show."""
+
+    about: str | None = None
+    line: str | None = None
+
+
 ReportResponse = MovieCardReport | MusicCardReport
