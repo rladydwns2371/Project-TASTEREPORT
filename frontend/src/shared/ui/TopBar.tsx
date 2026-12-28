@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import styles from './TopBar.module.css'
 
-type TopBarProps = { children?: ReactNode; below?: ReactNode; inverted?: boolean }
+type TopBarProps = { children?: ReactNode; below?: ReactNode }
 
 /** Going home keeps the answers, so the logo is a plain link and needs no warning. */
-export function TopBar({ children, below, inverted = false }: TopBarProps) {
+export function TopBar({ children, below }: TopBarProps) {
   return (
     <header>
-      <div className={inverted ? `${styles.bar} ${styles.inverted}` : styles.bar}>
+      <div className={styles.bar}>
         <a aria-label="TASTE REPORT 홈" className={styles.logo} href="#/">
-          TASTE <b>REPORT</b>
+          TASTE REPORT
         </a>
         {children ? <div className={styles.side}>{children}</div> : null}
       </div>

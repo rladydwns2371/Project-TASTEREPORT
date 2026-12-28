@@ -483,6 +483,7 @@ AI가 쓰는 낯선 글자는 뒤에 부른 전체 글꼴에서 필요한 조각
 | [`AGENTS.md`](AGENTS.md) | 무엇부터 읽고, 무엇을 지키고, 끝나면 무엇을 확인하는가 |
 | [`.ai/PRODUCT.md`](.ai/PRODUCT.md) | 무엇을 왜 만드는가. 질문 21개의 뜻과 해석 규칙 |
 | [`.ai/ARCHITECTURE.md`](.ai/ARCHITECTURE.md) · [`.ai/API.md`](.ai/API.md) | 무엇을 어디에 두고, 화면과 서버가 무엇을 주고받는가 |
+| [`.ai/DESIGN.md`](.ai/DESIGN.md) | 색, 글자, 모양을 왜 이렇게 쓰는가 |
 | [`.ai/STATE.md`](.ai/STATE.md) · [`.ai/DEPLOYMENT.md`](.ai/DEPLOYMENT.md) | 어디까지 왔고, 무엇이 남았는가 |
 | [`.ai/WORKLOG.md`](.ai/WORKLOG.md) | 무엇을 했고, 무엇을 확인하지 못했는가 |
 
@@ -584,4 +585,4 @@ python scripts/subset_fonts.py
 - 영화 정보: [Wikidata](https://www.wikidata.org/) (CC0). 이미지: [Wikimedia Commons](https://commons.wikimedia.org/)에서 라이선스를 확인할 수 있는 파일만 저작자와 함께 표시합니다.
 - 음악 정보와 앨범 이미지: Apple iTunes Search API. 앨범 이미지는 공유 카드에 넣지 않습니다.
 - 캐릭터와 아이콘: [OpenMoji](https://openmoji.org/) (CC BY-SA 4.0). All emojis designed by OpenMoji – the open-source emoji and icon project.
-- 글꼴: 주아(Jua), Pretendard (SIL Open Font License 1.1). 필요한 글자만 남긴 파일과 라이선스 전문은 [`frontend/src/styles/fonts`](frontend/src/styles/fonts)에 있습니다.
+- 글꼴: Black Han Sans, Pretendard, Archivo (SIL Open Font License 1.1). 필요한 글자만 남긴 파일과 라이선스 전문은 [`frontend/src/styles/fonts`](frontend/src/styles/fonts)에 있습니다.

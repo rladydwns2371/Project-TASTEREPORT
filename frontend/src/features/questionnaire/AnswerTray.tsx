@@ -87,24 +87,30 @@ function OptionIcons({ question, options = [] }: { question: Question; options?:
   return (
     <span className={`${styles.exposure} ${styles.icons}`}>
       {icons.map(({ value, icon }) => (
-        <img alt="" key={value} src={`/openmoji/${icon}.svg`} />
+        <img alt="" className="one-ink" key={value} src={`/openmoji/${icon}.svg`} />
       ))}
     </span>
   )
 }
 
-/** Editors circle the frame they are looking at on a contact sheet with a red grease pencil. */
+/** Editors circle the frame they are looking at on a contact sheet with a grease pencil. */
 function GreasePencil() {
   return (
     <svg className={styles.pencil} preserveAspectRatio="none" viewBox="0 0 100 80">
-      <path
-        d="M58 5C24 1 3 16 4 41c1 24 24 35 50 34 27-1 43-16 42-38C95 14 70 1 34 8"
-        fill="none"
-        stroke="var(--coral)"
-        strokeLinecap="round"
-        strokeWidth="4.5"
-        vectorEffect="non-scaling-stroke"
-      />
+      {/* The dark line underneath keeps the pencil visible on light frames. */}
+      {[
+        { stroke: 'var(--film)', strokeWidth: 8 },
+        { stroke: 'var(--movie)', strokeWidth: 4 },
+      ].map((line) => (
+        <path
+          d="M58 5C24 1 3 16 4 41c1 24 24 35 50 34 27-1 43-16 42-38C95 14 70 1 34 8"
+          fill="none"
+          key={line.stroke}
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          {...line}
+        />
+      ))}
     </svg>
   )
 }

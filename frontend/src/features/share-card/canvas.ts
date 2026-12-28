@@ -6,7 +6,7 @@ export const CARD_HEIGHT = 1920
 type Align = 'left' | 'center' | 'right'
 
 export type TextStyle = {
-  face: 'display' | 'body'
+  face: 'display' | 'body' | 'figures'
   weight?: number
   /** Font size and the lines it may use. The first step that holds the whole text is used. */
   steps: Array<[size: number, maxLines: number]>
@@ -22,8 +22,9 @@ export type TextBlock = {
 
 /** The same order as in `tokens.css`. */
 export const FAMILIES: Record<TextStyle['face'], string[]> = {
-  display: ['Taste Display', 'Taste Body', 'Jua', 'Pretendard Variable'],
+  display: ['Taste Display', 'Black Han Sans', 'Taste Body', 'Pretendard Variable'],
   body: ['Taste Body', 'Pretendard Variable'],
+  figures: ['Taste Figures', 'Taste Display', 'Black Han Sans'],
 }
 
 export function fontOf(face: TextStyle['face'], size: number, weight = 400): string {
@@ -91,19 +92,21 @@ export function paintLine(
   context.fillText(text, x, middle)
 }
 
-export function fillRound(
+/** A number or a grade, placed by its baseline because its size differs from the text beside it. */
+export function paintFigures(
   context: CanvasRenderingContext2D,
+  text: string,
   x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
+  baseline: number,
+  size: number,
   color: string,
-) {
-  context.beginPath()
-  context.roundRect(x, y, width, height, radius)
+): number {
+  context.font = fontOf('figures', size)
   context.fillStyle = color
-  context.fill()
+  context.textAlign = 'left'
+  context.textBaseline = 'alphabetic'
+  context.fillText(text, x, baseline)
+  return x + context.measureText(text).width
 }
 
 export function fillCircle(
@@ -111,7 +114,7 @@ export function fillCircle(
   x: number,
   y: number,
   radius: number,
-  color: string,
+  color: string | CanvasGradient,
 ) {
   context.beginPath()
   context.arc(x, y, radius, 0, Math.PI * 2)
@@ -119,58 +122,30 @@ export function fillCircle(
   context.fill()
 }
 
-type Pill = { text: string; width: number }
-export type PillBlock = { rows: Pill[][]; font: string; height: number }
+export type KeywordBlock = { rows: string[]; font: string; lineHeight: number; height: number }
 
-const PILL = { height: 68, gap: 14 }
-
-const rowWidth = (row: Pill[]) =>
-  row.reduce((sum, pill) => sum + pill.width, PILL.gap * (row.length - 1))
+const KEYWORD_GAP = '   '
 
 /** Keywords in one row, in smaller type if needed. Long ones take a second or third row. */
 export function layoutKeywords(
   context: CanvasRenderingContext2D,
   keywords: string[],
   maxWidth: number,
-): PillBlock {
-  const measure = (size: number) => {
-    const font = fontOf('body', size, 650)
+): KeywordBlock {
+  const tags = keywords.map((keyword) => `#${keyword}`)
+  const lineHeight = 52
+  let font = ''
+  for (const size of [38, 36, 34]) {
+    font = fontOf('body', size, 750)
     context.font = font
-    const pills = keywords.map((keyword) => ({
-      text: `#${keyword}`,
-      width: context.measureText(`#${keyword}`).width + size * 1.5,
-    }))
-    return { font, pills }
+    const row = tags.join(KEYWORD_GAP)
+    if (context.measureText(row).width <= maxWidth) return { rows: [row], font, lineHeight, height: lineHeight }
   }
-  for (const size of [36, 34, 32]) {
-    const { font, pills } = measure(size)
-    if (rowWidth(pills) <= maxWidth) return { rows: [pills], font, height: PILL.height }
+  const rows: string[] = []
+  for (const tag of tags) {
+    const longer = rows.length ? `${rows[rows.length - 1]}${KEYWORD_GAP}${tag}` : tag
+    if (rows.length && context.measureText(longer).width <= maxWidth) rows[rows.length - 1] = longer
+    else rows.push(tag)
   }
-  const { font, pills } = measure(32)
-  const rows: Pill[][] = [[]]
-  for (const pill of pills) {
-    const row = rows[rows.length - 1]
-    if (row.length && rowWidth([...row, pill]) > maxWidth) rows.push([pill])
-    else row.push(pill)
-  }
-  return { rows, font, height: rows.length * (PILL.height + PILL.gap) - PILL.gap }
-}
-
-export function paintKeywords(
-  context: CanvasRenderingContext2D,
-  block: PillBlock,
-  center: number,
-  top: number,
-  colors: { background: string; text: string },
-) {
-  block.rows.forEach((row, index) => {
-    const y = top + index * (PILL.height + PILL.gap)
-    let x = center - rowWidth(row) / 2
-    for (const { text, width } of row) {
-      fillRound(context, x, y, width, PILL.height, PILL.height / 2, colors.background)
-      const middle = y + PILL.height / 2 + 1
-      paintLine(context, text, x + width / 2, middle, block.font, colors.text, 'center')
-      x += width + PILL.gap
-    }
-  })
+  return { rows, font, lineHeight, height: rows.length * lineHeight }
 }

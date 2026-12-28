@@ -1,7 +1,6 @@
 .panel h2 {
   margin: 56px 0 18px;
-  font-family: var(--font-display);
-  font-size: 1.55rem;
+  font-size: 1.45rem;
   line-height: 1.25;
 }
 
@@ -12,12 +11,9 @@
   overflow: hidden;
   place-items: center;
   margin: 0 auto;
-  border-radius: 22px;
   background: var(--tone);
   /* On the report the card lies on its own colour, so it needs an edge. */
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--tone-text) 34%, var(--tone)),
-    0 18px 44px rgb(29 29 27 / 0.24);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone-text) 40%, var(--tone));
   color: var(--tone-text);
 }
 
@@ -53,9 +49,9 @@
   width: fit-content;
   margin: 0 auto;
   padding: 9px 18px;
-  border-radius: 22px;
+  border-radius: var(--radius);
   background: var(--ink);
-  color: var(--cream);
+  color: var(--surface);
   font-size: 0.93rem;
   font-weight: 600;
   text-align: center;

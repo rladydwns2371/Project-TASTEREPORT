@@ -6,15 +6,7 @@
 }
 
 .sheet li {
-  background: #22201d;
-}
-
-.sheet li:nth-child(3n + 1) {
-  border-radius: 7px 0 0 7px;
-}
-
-.sheet li:nth-child(3n) {
-  border-radius: 0 7px 7px 0;
+  background: var(--film);
 }
 
 .frame {
@@ -23,20 +15,20 @@
   gap: 3px;
   padding: 13px 4px 14px;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='6'%3E%3Crect x='3' width='8' height='6' rx='1.6' fill='%23f1efe7'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='6'%3E%3Crect x='3' width='8' height='6' rx='1.6' fill='%23f1efe7'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='6'%3E%3Crect x='3' width='8' height='6' rx='1' fill='%23f4f5f7'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='6'%3E%3Crect x='3' width='8' height='6' rx='1' fill='%23f4f5f7'/%3E%3C/svg%3E");
   background-position:
     50% 4px,
     50% calc(100% - 4px);
   background-repeat: repeat-x;
-  color: var(--cream);
+  color: var(--surface);
   text-decoration: none;
 }
 
-/* Film prints its frame numbers in amber along the edge. */
+/* Film prints its frame numbers along the edge. */
 .edge {
   overflow: hidden;
-  color: #ffbf7a;
+  color: var(--movie);
   font-size: 0.7rem;
   font-weight: 500;
   line-height: 1.4;
@@ -58,8 +50,7 @@
   aspect-ratio: 4 / 3;
   overflow: hidden;
   place-items: center;
-  border-radius: 3px;
-  background: var(--cream);
+  background: var(--surface);
   color: var(--ink);
   transition: filter 0.2s ease;
 }
@@ -69,12 +60,12 @@
 }
 
 .unexposed {
-  background: #3a3631;
+  background: var(--film-frame);
 }
 
 .blank {
-  background: repeating-linear-gradient(115deg, #3a3631 0 6px, #46413b 6px 12px);
-  color: #d9d3c5;
+  background: repeating-linear-gradient(115deg, var(--film-frame) 0 6px, #3b3f49 6px 12px);
+  color: #d3d6dd;
   font-size: 0.74rem;
 }
 
@@ -110,9 +101,8 @@
   right: 4px;
   bottom: 4px;
   padding: 0 5px;
-  border-radius: 5px;
   background: var(--ink);
-  color: var(--cream);
+  color: var(--surface);
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -122,7 +112,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  background: var(--lime);
+  background: var(--movie);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -145,9 +135,7 @@
 /* Music: the back of a record sleeve */
 .sleeve {
   padding: 18px 16px 14px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: var(--cream);
+  background: var(--surface);
 }
 
 .side {
@@ -165,11 +153,10 @@
   width: 24px;
   height: 24px;
   place-items: center;
-  border-radius: 50%;
   background: var(--ink);
-  color: var(--accent);
-  font-family: var(--font-display);
-  font-weight: 400;
+  color: var(--surface);
+  font-family: var(--font-figures);
+  font-size: 1.1rem;
 }
 
 ol + .side {
@@ -182,7 +169,6 @@ ol + .side {
   align-items: center;
   gap: 10px;
   padding: 5px 8px;
-  border-radius: 10px;
   text-decoration: none;
 }
 
@@ -192,6 +178,7 @@ ol + .side {
 
 .track[aria-current] {
   background: var(--accent);
+  color: var(--on-accent);
 }
 
 .number {
@@ -199,9 +186,9 @@ ol + .side {
   width: 22px;
   flex: none;
   place-items: center;
-  font-size: 0.92rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-family: var(--font-figures);
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .trackText {
@@ -217,7 +204,7 @@ ol + .side {
 }
 
 .track[aria-current] small {
-  color: var(--ink);
+  color: inherit;
 }
 
 .trackText > span {
@@ -235,7 +222,7 @@ ol + .side {
 }
 
 .track[aria-current] .trackText > span {
-  color: var(--ink);
+  color: inherit;
 }
 
 .thumb {
@@ -249,7 +236,7 @@ ol + .side {
   justify-content: center;
   gap: 6px;
   margin-top: 12px;
-  border-top: 2px dashed var(--line);
+  border-top: 1.5px solid var(--ink);
   padding-top: 8px;
   font-weight: 650;
   text-decoration: none;

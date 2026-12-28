@@ -16,6 +16,7 @@
 4. 구조·의존성·데이터 흐름을 바꾸면 `.ai/ARCHITECTURE.md`
 5. API를 만들거나 변경하면 `.ai/API.md`
 6. 배포를 준비하거나 운영 위험을 점검하면 `.ai/DEPLOYMENT.md`
+7. 화면, 스타일, 공유 카드, 아이콘처럼 보이는 것을 만들거나 고치면 `.ai/DESIGN.md`
 
 문서와 코드가 다르면 추측하지 말고 실제 코드와 실행 결과를 확인한다. 불일치를 발견하면 작업 범위 안에서 문서를 함께 갱신한다.
 
@@ -39,6 +40,7 @@ taste-report/
 │  ├─ STATE.md
 │  ├─ API.md
 │  ├─ DEPLOYMENT.md
+│  ├─ DESIGN.md
 │  └─ WORKLOG.md
 ├─ frontend/               # React + TypeScript + Vite
 ├─ backend/                # FastAPI
@@ -130,6 +132,7 @@ cd backend
 - API 타입과 화면 상태 타입을 명시한다. 불가피한 경우가 아니면 `any`를 사용하지 않는다.
 - 서버 데이터, 설문 진행 상태, 표현용 상태를 구분한다.
 - 로딩·빈 결과·부분 실패·재시도를 화면 상태로 설계한다.
+- 색, 모서리, 글꼴은 `frontend/src/styles/tokens.css`의 토큰을 쓰고, 새 값은 `.ai/DESIGN.md`의 역할에 맞춰 토큰으로 더한다.
 - 공유 카드의 9:16 레이아웃은 일반 결과 화면과 분리한다. 미리보기와 저장 파일은 같은 Canvas 그림을 쓴다.
 - 질문의 문구·순서·역할은 `frontend/src/themes/`에서만 고치고, 질문 ID와 역할을 바꾸면 `backend/app/schemas/reports.py`도 함께 고친다.
 
@@ -150,6 +153,7 @@ cd backend
 - `.ai/STATE.md`: 지금 상태, 결정, 다음 작업, 백로그, 블로커.
 - `.ai/API.md`: 구현된 API 계약과 제안 중인 API를 명확히 구분.
 - `.ai/DEPLOYMENT.md`: 배포 구성, 환경 변수, 성능 측정, 비용·보안 체크리스트.
+- `.ai/DESIGN.md`: 브랜드, 색, 글자, 모양, 공유 카드의 디자인 기준.
 - `.ai/WORKLOG.md`: 완료된 작업과 검증 결과를 최신 항목이 위로 오도록 기록.
 
 Issue·PR 템플릿과 팀 승인 절차는 이 개인 프로젝트의 기본 규칙에 포함하지 않는다. Git 커밋·푸시·PR 생성은 사용자가 요청한 경우에만 수행한다.

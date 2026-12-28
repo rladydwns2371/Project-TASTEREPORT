@@ -2,19 +2,18 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 4px var(--gutter);
+  padding: 8px var(--gutter) 2px;
 }
 
 .steps {
   display: flex;
   flex: 1;
-  gap: 4px;
+  gap: 3px;
 }
 
 .steps i {
   height: 8px;
   flex: 1;
-  border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 14%, transparent);
   transition:
     background-color 0.3s ease,
@@ -36,18 +35,22 @@
 
 .steps .current {
   flex-grow: 2.4;
-  background: var(--coral);
+  background: var(--accent);
+  outline: 1.5px solid var(--ink);
 }
 
+/* Cobalt is dark enough without the outline, and closer to ink with it. */
 [data-theme='music'] .steps .current {
-  background: var(--violet);
+  outline: 0;
+  transform: scaleY(1.75);
 }
 
 .count {
   min-width: 48px;
   color: var(--ink-soft);
-  font-size: 0.92rem;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-figures);
+  font-size: 1.2rem;
+  line-height: 1;
   text-align: right;
 }
 

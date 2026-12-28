@@ -15,9 +15,10 @@
 
 .intro h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.35rem, 1.2rem + 5.2vw, 5.4rem);
+  font-size: clamp(2.5rem, 1.3rem + 5vw, 5.4rem);
+  font-weight: 400;
   letter-spacing: -0.02em;
-  line-height: 1.12;
+  line-height: 1.08;
 }
 
 .intro h1 span {
@@ -39,7 +40,6 @@
   position: relative;
   display: flex;
   min-height: 226px;
-  color: var(--ink);
   text-decoration: none;
 }
 
@@ -55,7 +55,7 @@
 
 .front strong {
   font-family: var(--font-display);
-  font-size: clamp(2.05rem, 1.4rem + 2.6vw, 3.7rem);
+  font-size: clamp(2.1rem, 1.4rem + 2.8vw, 3.9rem);
   font-weight: 400;
   line-height: 1.1;
 }
@@ -78,7 +78,7 @@
   gap: 7px;
   margin-top: auto;
   padding-bottom: 3px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 2px solid currentcolor;
   font-weight: 700;
 }
 
@@ -95,15 +95,13 @@
   height: 8px;
   margin-top: 14px;
   overflow: hidden;
-  border-radius: 4px;
-  background: rgb(29 29 27 / 0.16);
+  background: color-mix(in srgb, currentcolor 24%, transparent);
 }
 
 .meter i {
   display: block;
   height: 100%;
-  border-radius: inherit;
-  background: var(--ink);
+  background: currentcolor;
 }
 
 .badge {
@@ -113,14 +111,19 @@
   line-height: 1;
 }
 
+/* The number is the picture of the ticket, as large as its stub allows. */
 .badge b {
-  font-family: var(--font-display);
-  font-size: clamp(2.2rem, 1.7rem + 1.8vw, 3.5rem);
-  font-weight: 400;
+  font-family: var(--font-figures);
+  font-size: clamp(5.6rem, 4.2rem + 5vw, 9.6rem);
+  line-height: 0.8;
+}
+
+.badge[data-started='true'] b {
+  font-size: clamp(2.6rem, 2rem + 2vw, 4.2rem);
 }
 
 .badge small {
-  margin-top: 4px;
+  margin-top: 10px;
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -130,14 +133,13 @@
   --stub: clamp(92px, 26%, 150px);
   --notch: 13px;
 
-  filter: drop-shadow(0 10px 18px rgb(29 29 27 / 0.14));
+  color: var(--on-movie);
 }
 
 .movie .front {
   flex: 1;
-  border-radius: 20px 0 0 20px;
-  background: radial-gradient(circle var(--notch) at 100% 0, transparent 97%, var(--lime)) 0 0 / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at 100% 100%, transparent 97%, var(--lime)) 0 100% / 100% 51% no-repeat;
+  background: radial-gradient(circle var(--notch) at 100% 0, transparent 97%, var(--movie)) 0 0 / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 100%, transparent 97%, var(--movie)) 0 100% / 100% 51% no-repeat;
 }
 
 .movie .back {
@@ -145,17 +147,16 @@
   width: var(--stub);
   flex: none;
   place-items: center;
-  border-radius: 0 20px 20px 0;
-  background: linear-gradient(var(--ink) 50%, transparent 0) 0 calc(var(--notch) + 7px) / 3px 14px repeat-y,
-    radial-gradient(circle var(--notch) at 0 0, transparent 97%, var(--lime)) 0 0 / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at 0 100%, transparent 97%, var(--lime)) 0 100% / 100% 51% no-repeat;
+  background: radial-gradient(circle 3.5px, var(--page) 94%, transparent) -4px 50% / 8px 15px repeat-y,
+    radial-gradient(circle var(--notch) at 0 0, transparent 97%, var(--movie)) 0 0 / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at 0 100%, transparent 97%, var(--movie)) 0 100% / 100% 51% no-repeat;
   -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% 100%;
   transform-origin: 0 100%;
-  transition: transform 0.35s var(--ease-pop);
+  transition: transform 0.35s var(--ease-out);
 }
 
 .movie:hover .back {
-  transform: translate(7px, 1px) rotate(5deg);
+  transform: translate(8px, 0);
 }
 
 .movie .badge img {
@@ -163,11 +164,13 @@
 }
 
 /* Record in a sleeve */
+.music {
+  color: var(--on-music);
+}
+
 .music .front {
   width: 64%;
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgb(29 29 27 / 0.14), transparent 9px), var(--lavender);
-  box-shadow: 8px 0 18px rgb(29 29 27 / 0.2);
+  background: var(--music);
 }
 
 .music .back {
@@ -189,7 +192,7 @@
       transparent 60% 90%,
       rgb(255 255 255 / 0.22)
     ),
-    repeating-radial-gradient(#141412 0 3px, #2c2b28 3px 5px);
+    repeating-radial-gradient(var(--film) 0 3px, var(--groove) 3px 5px);
   transform: translateY(-50%);
   transition: transform 0.6s var(--ease-out);
 }
@@ -202,15 +205,20 @@
   width: 40%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--coral);
+  background: var(--music-soft);
+  color: var(--music);
 }
 
 .music .badge b {
+  font-size: clamp(2.4rem, 1.9rem + 1.8vw, 4rem);
+}
+
+.music .badge[data-started='true'] b {
   font-size: clamp(1.5rem, 1.2rem + 1vw, 2.2rem);
 }
 
 .music .badge small {
-  margin-top: 1px;
+  margin-top: 5px;
   font-size: 0.78rem;
 }
 
@@ -225,8 +233,7 @@
 
 .samples h2,
 .how h2 {
-  font-family: var(--font-display);
-  font-size: clamp(1.7rem, 1.3rem + 1.7vw, 2.7rem);
+  font-size: clamp(1.6rem, 1.3rem + 1.5vw, 2.5rem);
   line-height: 1.22;
 }
 
@@ -268,7 +275,7 @@
 }
 
 .promises h2 {
-  font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.9rem);
+  font-size: clamp(1.25rem, 1.15rem + 0.5vw, 1.55rem);
 }
 
 .promises h2 + p {
@@ -314,5 +321,12 @@
     grid-template-columns: 1.25fr 1fr;
     align-items: end;
     gap: 72px;
+  }
+}
+
+/* On phones of 320px the title keeps to two lines, so that both editions show on the first screen. */
+@media (max-width: 340px) {
+  .intro h1 {
+    font-size: 1.85rem;
   }
 }

@@ -105,7 +105,7 @@ function Entry({ themeId, children }: { themeId: ThemeId; children: string }) {
         ) : null}
       </span>
       <span className={styles.back}>
-        <span className={styles.badge}>
+        <span className={styles.badge} data-started={isStarted}>
           {character ? (
             <img alt="" src={`/characters/${character.id}.svg`} />
           ) : (

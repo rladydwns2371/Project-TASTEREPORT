@@ -10,16 +10,16 @@ export type CoverDesign = {
 }
 
 const COLOURS: Array<Pick<CoverDesign, 'background' | 'shape' | 'accent' | 'ink'>> = [
-  { background: '#ff6b4a', shape: '#1d1d1b', accent: '#ffd9a0', ink: '#1d1d1b' },
-  { background: '#4458e8', shape: '#d9ff43', accent: '#1d2a7a', ink: '#ffffff' },
-  { background: '#1d1d1b', shape: '#ff6b4a', accent: '#5b554a', ink: '#fbfaf4' },
-  { background: '#d9ff43', shape: '#1d1d1b', accent: '#ff6b4a', ink: '#1d1d1b' },
-  { background: '#253329', shape: '#8fd694', accent: '#f3c64b', ink: '#fbfaf4' },
-  { background: '#f3c64b', shape: '#b8371a', accent: '#1d1d1b', ink: '#1d1d1b' },
-  { background: '#a9b7ff', shape: '#5146b6', accent: '#fbfaf4', ink: '#1d1d1b' },
-  { background: '#2b1723', shape: '#ffb36b', accent: '#c8415c', ink: '#fbfaf4' },
-  { background: '#f6d7de', shape: '#c8415c', accent: '#1d1d1b', ink: '#1d1d1b' },
-  { background: '#0f4c5c', shape: '#f6d7de', accent: '#ff6b4a', ink: '#ffffff' },
+  { background: '#ffb8d2', shape: '#5a1235', accent: '#ffffff', ink: '#181a20' },
+  { background: '#3c49c9', shape: '#d5ef54', accent: '#1d1a4b', ink: '#ffffff' },
+  { background: '#181a20', shape: '#f4f5f7', accent: '#5a5e69', ink: '#ffffff' },
+  { background: '#d5ef54', shape: '#181a20', accent: '#3c49c9', ink: '#181a20' },
+  { background: '#0f4434', shape: '#8fd6b4', accent: '#d5ef54', ink: '#ffffff' },
+  { background: '#c6d0da', shape: '#3c49c9', accent: '#181a20', ink: '#181a20' },
+  { background: '#b9abf7', shape: '#1d1a4b', accent: '#ffffff', ink: '#181a20' },
+  { background: '#5a1235', shape: '#ffb8d2', accent: '#a83467', ink: '#ffffff' },
+  { background: '#ffffff', shape: '#181a20', accent: '#d5ef54', ink: '#181a20' },
+  { background: '#0e4f63', shape: '#c6e6ee', accent: '#d5ef54', ink: '#ffffff' },
 ]
 
 export const MOTIF_COUNT = 9

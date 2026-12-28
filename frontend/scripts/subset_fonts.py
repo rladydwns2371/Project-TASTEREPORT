@@ -1,6 +1,6 @@
-"""Cut the two web fonts down to the letters that the interface itself uses.
+"""Cut the web fonts down to the letters that the interface itself uses.
 
-The full fonts arrive from their CDNs in about 30 files of 25 KB each. The two files made here hold
+The full fonts arrive from their CDNs in about 30 files of 25 KB each. The files made here hold
 every fixed text of the app, so a first visit needs nothing else. Letters that are missing, for
 example in a film title, still come from the CDN: `unicode-range` in `fonts.css` tells the browser
 which file has which letter. The files may therefore be out of date without any text breaking.
@@ -23,17 +23,34 @@ FRONTEND = Path(__file__).resolve().parent.parent
 STYLES = FRONTEND / "src" / "styles"
 
 # Pretendard reserves its name for the original files, so the cut versions carry their own names.
+# `axes` fixes an axis of a variable font to one value, or limits it to a range.
 FONTS = {
+    # Posters: the headline of the home page, the name of a character, drawn covers.
     "Taste Display": {
-        "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/jua/Jua-Regular.ttf",
-        "weights": None,
+        "url": (
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/blackhansans"
+            "/BlackHanSans-Regular.ttf"
+        ),
+        "axes": {},
+        "weight": "400",
     },
     "Taste Body": {
         "url": (
             "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard"
             "/dist/public/variable/PretendardVariable.ttf"
         ),
-        "weights": (400, 750),
+        "axes": {"wght": (400, 800)},
+        "weight": "400 800",
+    },
+    # Numbers, grades and the wordmark. It has no Korean, so it needs no complete font behind it.
+    "Taste Figures": {
+        "url": (
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/archivo"
+            "/Archivo%5Bwdth,wght%5D.ttf"
+        ),
+        "axes": {"wght": 800, "wdth": 62},
+        "weight": "400 900",
+        "is_latin": True,
     },
 }
 
@@ -67,11 +84,20 @@ def to_unicode_range(codes: list[int]) -> str:
     )
 
 
-def build(name: str, url: str, weights: tuple[int, int] | None, codes: list[int]) -> str:
+def build(
+    name: str,
+    url: str,
+    axes: dict[str, float | tuple[int, int]],
+    weight: str,
+    codes: list[int],
+    is_latin: bool = False,
+) -> str:
+    if is_latin:
+        codes = [code for code in codes if code < 0x7F]
     with urlopen(url, timeout=60) as response:
         font = TTFont(BytesIO(response.read()))
-    if weights:
-        font = instantiateVariableFont(font, {"wght": weights})
+    if axes:
+        font = instantiateVariableFont(font, axes)
 
     options = Options()
     options.flavor = "woff2"
@@ -92,7 +118,6 @@ def build(name: str, url: str, weights: tuple[int, int] | None, codes: list[int]
     font.save(STYLES / "fonts" / file)
     size = (STYLES / "fonts" / file).stat().st_size
     print(f"{file}: {len(present)} letters, {size / 1024:.0f} KB")
-    weight = f"{weights[0]} {weights[1]}" if weights else "400"
     return (
         f"@font-face {{\n  font-family: '{name}';\n  font-style: normal;\n"
         f"  font-weight: {weight};\n  font-display: swap;\n"

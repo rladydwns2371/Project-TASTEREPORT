@@ -1,8 +1,6 @@
 .list {
+  background: var(--surface);
   padding: 8px clamp(18px, 4vw, 32px);
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-l);
-  background: var(--cream);
 }
 
 .list li {
@@ -38,24 +36,24 @@
   grid-column: 1 / -1;
   background:
     linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 2px 100% no-repeat,
-    linear-gradient(var(--line), var(--line)) 0 50% / 100% 6px no-repeat;
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 4px no-repeat;
 }
 
-/* The marker moves away from the middle, which stands for no lean. */
+/* The marker moves away from the middle, which stands for no lean. It is upright like the needle of
+   a tuner. */
 .track i {
   position: absolute;
   top: 50%;
-  left: clamp(11px, var(--score), calc(100% - 11px));
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--cream);
-  border-radius: 50%;
-  background: var(--accent-text);
+  left: clamp(5px, var(--score), calc(100% - 5px));
+  width: 10px;
+  height: 100%;
+  background: var(--ink);
   transform: translate(-50%, -50%);
 }
 
-[data-theme='movie'] .track i {
-  background: var(--blue-deep);
+li[data-strongest='true'] .track i {
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--ink);
 }
 
 .summary {
@@ -69,10 +67,9 @@
 }
 
 .summary b {
-  padding: 1px 10px;
-  border-radius: 12px;
+  padding: 1px 8px;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-accent);
   font-size: 0.82rem;
   font-weight: 650;
 }

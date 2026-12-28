@@ -31,8 +31,9 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeId
-    const page = window.getComputedStyle(document.documentElement).getPropertyValue('--page')
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page.trim())
+    // The bar of the browser continues the coloured bar at the top of the page.
+    const brand = window.getComputedStyle(document.documentElement).getPropertyValue('--brand')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', brand.trim())
   }, [themeId])
 
   // Leaving the analysis, also with the back button, stops it. This has to happen before the effects

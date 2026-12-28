@@ -1,6 +1,6 @@
 /** The complete fonts, which their CDNs serve in many small files. */
 const FULL_FONTS = [
-  { href: 'https://fonts.googleapis.com/css2?family=Jua&display=swap' },
+  { href: 'https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap' },
   {
     href: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css',
     integrity: 'sha384-2nNKoOPayicGa+aRguOQuiZP+RqQ4G3jalfDeOgftkKD7zBM2gJXTwcFqCZltdv0',
@@ -10,7 +10,7 @@ const FULL_FONTS = [
 let fullFonts: Promise<unknown> | undefined
 
 /**
- * The two files in `styles/fonts` hold every fixed text of the app. Titles and names can need other
+ * The files in `styles/fonts` hold every fixed text of the app. Titles and names can need other
  * letters, but the list of those files is not worth a wait before the first screen.
  */
 export function addFullFonts(): Promise<unknown> {

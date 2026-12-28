@@ -44,7 +44,7 @@ function ReportPage({ theme, result, isCurrent }: ReportPageProps) {
   return (
     <div className={styles.page} style={toneStyle(PALETTES[report.palette])}>
       <div className={styles.band}>
-        <TopBar inverted>
+        <TopBar>
           <a className={styles.edit} href={toHash({ page: 'review', theme: theme.id })}>
             <Icon name="pencil" size={17} /> 답변 고치기
           </a>
@@ -140,7 +140,6 @@ function OtherTheme({ theme }: { theme: Theme }) {
   const step = nextStep(theme, useSession(theme.id))
   return (
     <a className={styles.other} data-kind={theme.id} href={toHash(step.route)}>
-      <img alt="" height="64" src={`/openmoji/${theme.id === 'movie' ? 'camera' : 'headphones'}.svg`} width="64" />
       <span>
         <strong>{theme.name} 취향도 꺼내볼까요?</strong>
         <small>

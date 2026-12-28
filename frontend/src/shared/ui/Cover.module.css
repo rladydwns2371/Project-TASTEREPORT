@@ -3,7 +3,6 @@
   display: block;
   flex: none;
   overflow: hidden;
-  border-radius: 6px;
   background: var(--cover-background, var(--line));
   color: var(--cover-ink);
   container-type: inline-size;
@@ -20,7 +19,6 @@
 .frame {
   width: 100%;
   aspect-ratio: 4 / 3;
-  border-radius: 0;
 }
 
 .image {

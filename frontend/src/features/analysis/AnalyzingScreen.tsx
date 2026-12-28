@@ -37,7 +37,6 @@ function Failed({ theme, message }: { theme: Theme; message: string }) {
     <div className={styles.screen}>
       <TopBar />
       <main className={styles.failed}>
-        <img alt="" height="96" src="/openmoji/thinking.svg" width="96" />
         <h1 ref={headingRef} tabIndex={-1}>
           아직 다 읽지 못했어요
         </h1>

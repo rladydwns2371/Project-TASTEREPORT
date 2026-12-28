@@ -1,7 +1,10 @@
 The fonts in this folder were cut down and renamed by frontend/scripts/subset_fonts.py.
 
-taste-display.woff2 is made from Jua:
-Copyright 2018 The Jua Project Authors
+taste-display.woff2 is made from Black Han Sans:
+Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
+
+taste-figures.woff2 is made from Archivo:
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 taste-body.woff2 is made from Pretendard:
 Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),

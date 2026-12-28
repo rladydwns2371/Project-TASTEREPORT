@@ -1,35 +1,36 @@
+/* The spine of the edition, like the edge of a record sleeve or of a film case. Phones come first: it
+   lies across the top, in the space that the bar needs anyway. Wide screens stand it upright. */
 .bar {
+  --focus: var(--on-brand);
+
+  position: relative;
   display: flex;
-  height: var(--bar-height);
+  height: calc(var(--bar-height) + env(safe-area-inset-top));
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 var(--gutter);
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+  background: var(--brand);
+  color: var(--on-brand);
 }
 
 .logo {
-  padding: 5px 10px 2px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--cream);
-  box-shadow: 3px 3px 0 var(--accent);
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 1.06rem;
-  line-height: 1.4;
+  color: inherit;
+  font-family: var(--font-figures);
+  font-size: 1.95rem;
+  line-height: 1;
   text-decoration: none;
-  transform: rotate(-1.5deg);
-  transition: transform 0.2s var(--ease-pop);
   white-space: nowrap;
 }
 
-.logo:hover {
-  transform: rotate(1.5deg) scale(1.03);
-}
-
-.logo b {
-  color: #c93a17;
-  font-weight: 400;
+/* A film ticket is torn off along its holes. The band around a record has a plain edge. */
+[data-theme='movie'] .bar::after {
+  position: absolute;
+  height: 5px;
+  background: radial-gradient(circle 4px at 50% 100%, var(--below, var(--page)) 92%, transparent) 50% 100% /
+    14px 5px repeat-x;
+  content: '';
+  inset: auto 0 0;
 }
 
 .side {
@@ -37,8 +38,62 @@
   min-width: 0;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
 }
 
-.inverted .logo {
-  box-shadow: 3px 3px 0 var(--ink);
+/* The smallest phones, 320px wide */
+@media (max-width: 340px) {
+  .logo {
+    font-size: 1.7rem;
+  }
+}
+
+.side > button,
+.side > a {
+  flex: none;
+  white-space: nowrap;
+}
+
+.side > button,
+.side > a,
+.side > :hover {
+  color: inherit;
+}
+
+@media (min-width: 1080px) {
+  .bar {
+    --focus: var(--bar-text, var(--music));
+
+    background: none;
+    color: var(--bar-text, var(--ink-soft));
+  }
+
+  .logo {
+    position: fixed;
+    z-index: 6;
+    display: flex;
+    width: var(--spine);
+    align-items: center;
+    padding: 28px 0;
+    background: var(--brand);
+    color: var(--on-brand);
+    font-size: 2.9rem;
+    inset: 0 auto 0 0;
+    writing-mode: vertical-rl;
+  }
+
+  .logo:focus-visible {
+    outline-color: var(--on-brand);
+    outline-offset: -6px;
+  }
+
+  [data-theme='movie'] .bar::after {
+    position: fixed;
+    z-index: 6;
+    width: 5px;
+    height: auto;
+    background: radial-gradient(circle 4px at 100% 50%, var(--page) 92%, transparent) 100% 50% / 5px 14px
+      repeat-y;
+    inset: 0 auto 0 calc(var(--spine) - 5px);
+  }
 }

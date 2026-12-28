@@ -46,7 +46,7 @@ export function ChoiceField({ question, answer, onChange }: ChoiceFieldProps) {
                 onChange={() => toggle(value)}
                 type="checkbox"
               />
-              <img alt="" height="44" src={`/openmoji/${icon}.svg`} width="44" />
+              <img alt="" className="one-ink" height="44" src={`/openmoji/${icon}.svg`} width="44" />
               <span className={styles.name}>
                 {name}
                 {note ? <small>{note}</small> : null}

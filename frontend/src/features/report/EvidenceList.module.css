@@ -1,16 +1,17 @@
 .list {
   display: grid;
-  gap: 14px;
+  background: var(--surface);
+}
+
+.list li + li {
+  border-top: 1px solid var(--line);
 }
 
 .list li {
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 18px 20px;
-  border: 2px solid var(--ink);
-  border-radius: 18px;
-  background: var(--cream);
+  padding: 18px clamp(18px, 4vw, 32px);
 }
 
 .covers {
@@ -20,7 +21,7 @@
 
 .covers > * + * {
   margin-left: -34px;
-  box-shadow: 0 0 0 3px var(--cream);
+  box-shadow: 0 0 0 3px var(--surface);
 }
 
 .poster {
@@ -57,7 +58,7 @@
   .list li {
     align-items: flex-start;
     gap: 14px;
-    padding: 16px;
+    padding: 18px;
   }
 
   .covers > * + * {

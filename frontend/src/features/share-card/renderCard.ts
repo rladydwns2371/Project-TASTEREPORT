@@ -17,6 +17,7 @@ async function loadFonts(text: string) {
     Promise.allSettled([
       loadLetters('400 98px', FAMILIES.display, text),
       loadLetters('500 36px', FAMILIES.body, text),
+      loadLetters('400 98px', FAMILIES.figures, 'TASTE REPORT 0123456789 ABCDF+-%:'),
     ]),
     new Promise((resolve) => window.setTimeout(resolve, FONT_WAIT_MS)),
   ])

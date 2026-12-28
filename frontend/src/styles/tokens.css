@@ -1,54 +1,87 @@
+/* The rules behind these values are in `.ai/DESIGN.md`. */
 :root {
-  --ink: #1d1d1b;
-  --ink-soft: #57554d;
-  --paper: #f1efe7;
-  --cream: #fbfaf4;
-  --white: #ffffff;
-  --line: #d3cfc2;
+  /* Neutrals */
+  --ink: #181a20;
+  --ink-soft: #5a5e69;
+  --line: #d8dbe1;
+  --surface: #ffffff;
+  --paper: #f4f5f7;
 
-  --lime: #d9ff43;
-  --coral: #ff6b4a;
-  --coral-deep: #b8371a;
-  --blue: #5a73ff;
-  --blue-deep: #3148d6;
-  --violet: #7568df;
-  --violet-deep: #5146b6;
-  --lavender: #a9b7ff;
+  /* Editions. Each colour stands for one thing only: films or music. */
+  --movie: #d5ef54;
+  --movie-soft: #eff7c9;
+  --movie-deep: #526700;
+  --on-movie: var(--ink);
+  --music: #3c49c9;
+  --music-soft: #e4e7ff;
+  --music-deep: #3c49c9;
+  --on-music: #ffffff;
+
+  /* States */
+  --success: #17734a;
+  --warning: #8a5200;
+  --error: #b4232f;
+  --disabled: #e0e3e8;
+  --on-disabled: #565a64;
+  --focus: #3c49c9;
+
+  /* Film stock and vinyl look the same in every edition. */
+  --film: #181a20;
+  --film-frame: #30333c;
+  --groove: #2b2e37;
 
   /* The `Taste` fonts hold the fixed texts of the app. Other letters come from the full fonts. */
-  --font-display: 'Taste Display', 'Taste Body', 'Jua', 'Pretendard Variable', 'Malgun Gothic', sans-serif;
+  --font-display:
+    'Taste Display', 'Black Han Sans', 'Taste Body', 'Pretendard Variable', 'Malgun Gothic', sans-serif;
   --font-body:
     'Taste Body', 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo',
     'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  /* Numbers, grades and the wordmark. Korean falls back to the display face. */
+  --font-figures: 'Taste Figures', var(--font-display);
 
-  --radius-s: 10px;
-  --radius-m: 16px;
-  --radius-l: 24px;
+  /* Things to press are barely rounded. Paper, sleeves and film are cut square. */
+  --radius: 4px;
+  --edge: 1.5px solid var(--ink);
 
   --gutter: clamp(20px, 4vw, 56px);
   --bar-height: 60px;
+  /* Room for the wordmark along the left edge of wide screens. */
+  --spine: 0px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* The theme decides these. Home uses the movie values. */
+  /* The theme decides these. Home belongs to the brand itself, which is ink. */
   --page: var(--paper);
-  --accent: var(--lime);
-  --accent-soft: #eff8c4;
-  --accent-text: var(--coral-deep);
+  --brand: var(--ink);
+  --on-brand: #ffffff;
+  --accent: var(--movie);
+  --accent-soft: var(--movie-soft);
+  --accent-text: var(--movie-deep);
+  --on-accent: var(--on-movie);
+}
+
+[data-theme='movie'] {
+  --brand: var(--movie);
+  --on-brand: var(--on-movie);
 }
 
 [data-theme='music'] {
-  --page: #eeecf8;
-  --line: #cfcbe4;
-  --ink-soft: #55526b;
-  --accent: var(--lavender);
-  --accent-soft: #dfe4ff;
-  --accent-text: var(--violet-deep);
+  --brand: var(--music);
+  --on-brand: var(--on-music);
+  --accent: var(--music);
+  --accent-soft: var(--music-soft);
+  --accent-text: var(--music-deep);
+  --on-accent: var(--on-music);
 }
 
 @media (min-width: 720px) {
   :root {
     --bar-height: 76px;
+  }
+}
+
+@media (min-width: 1080px) {
+  :root {
+    --spine: 64px;
   }
 }
