@@ -24,7 +24,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `${VITE} build ${OPTIONS} --emptyOutDir --logLevel warn && ${VITE} preview ${OPTIONS} --port 5180 --strictPort`,
-    env: { VITE_API_BASE_URL: '/api' },
+    // Counted visits go to an address of the test server, never to PostHog.
+    env: { VITE_API_BASE_URL: '/api', VITE_POSTHOG_KEY: 'phc_test', VITE_POSTHOG_HOST: '/measured' },
     url: URL,
   },
 })

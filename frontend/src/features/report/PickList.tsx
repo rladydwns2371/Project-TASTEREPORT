@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { Recommendation } from '../../api/reports'
 import type { Picks } from '../../session/store'
+import { measure } from '../../shared/measure'
 import { Cover } from '../../shared/ui/Cover'
 import { Icon } from '../../shared/ui/Icon'
 import type { Theme } from '../../themes'
@@ -21,8 +22,8 @@ export function PickList({ theme, picks, onRetry }: { theme: Theme; picks: Picks
             : ''}
       </p>
       <ol aria-busy={isLoading} className={styles.list}>
-        {picks.items.map((item) => (
-          <Pick item={item} key={`${item.title}:${item.creator}`} theme={theme} />
+        {picks.items.map((item, index) => (
+          <Pick item={item} key={`${item.title}:${item.creator}`} position={index + 1} theme={theme} />
         ))}
         {isLoading
           ? Array.from({ length: PICK_COUNT - picks.items.length }, (_, index) => (
@@ -59,7 +60,7 @@ export function PickList({ theme, picks, onRetry }: { theme: Theme; picks: Picks
   )
 }
 
-function Pick({ theme, item }: { theme: Theme; item: Recommendation }) {
+function Pick({ theme, item, position }: { theme: Theme; item: Recommendation; position: number }) {
   const isMovie = theme.id === 'movie'
   const facts = isMovie ? [item.year, item.creator] : [item.creator, item.year]
   return (
@@ -77,7 +78,12 @@ function Pick({ theme, item }: { theme: Theme; item: Recommendation }) {
         <p>{item.reason}</p>
         <p className={styles.links}>
           {item.url ? (
-            <a href={item.url} rel="noreferrer" target="_blank">
+            <a
+              href={item.url}
+              onClick={() => measure('pick_click', { theme: theme.id, position })}
+              rel="noreferrer"
+              target="_blank"
+            >
               {isMovie ? '작품 정보' : 'Apple에서 듣기'} <Icon name="external" size={15} />
             </a>
           ) : null}

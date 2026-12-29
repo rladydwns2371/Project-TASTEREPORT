@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { isSameWork, manualWork } from '../../session/answers'
 import { Cover } from '../../shared/ui/Cover'
+import { measure } from '../../shared/measure'
 import { prefersReducedMotion } from '../../shared/motion'
 import { Icon } from '../../shared/ui/Icon'
 import { useCountdown } from '../../shared/useCountdown'
@@ -54,6 +55,9 @@ export function WorkSearch(props: WorkSearchProps) {
 
   useEffect(() => setActive(-1), [search.query, search.status])
   useEffect(() => {
+    if (search.error) measure('search_error', { kind: type, code: search.error.code })
+  }, [search.error, type])
+  useEffect(() => {
     if (active >= 0) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
@@ -75,6 +79,11 @@ export function WorkSearch(props: WorkSearchProps) {
     setInput('')
     onPick(work)
     makeRoom()
+  }
+
+  const pickTyped = () => {
+    measure('search_missed', { kind: type, had_results: works.length > 0 })
+    pick(typedWork)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -206,7 +215,7 @@ export function WorkSearch(props: WorkSearchProps) {
             </button>
           ) : null}
           {isTypedHidden || (search.status === 'loading' && works.length && !search.canSearchMore) ? null : (
-            <button className={styles.extra} onClick={() => pick(typedWork)} type="button">
+            <button className={styles.extra} onClick={pickTyped} type="button">
               <Icon name="pencil" size={18} />
               <span>
                 <b>‘{search.typed}’</b> 적은 그대로 답하기

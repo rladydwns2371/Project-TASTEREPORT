@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { toHash } from '../../app/routes'
 import { nextStep } from '../../session/nextStep'
 import { useSession } from '../../session/store'
+import fontLicense from '../../styles/fonts/OFL.txt?url'
 import { Icon } from '../../shared/ui/Icon'
 import { TopBar } from '../../shared/ui/TopBar'
 import { useDocumentTitle } from '../../shared/useDocumentTitle'
@@ -27,7 +28,7 @@ export function HomeScreen() {
           <h1>
             오늘은 어떤 취향을 <span>꺼내볼까요?</span>
           </h1>
-          <p>몇 가지 질문에 답하면, 취향을 성적표와 캐릭터로 만들어드려요.</p>
+          <p>몇 가지 질문에 답하면, 생성형 AI가 취향을 성적표와 캐릭터로 만들어드려요.</p>
         </header>
 
         <div className={styles.shelf}>
@@ -62,7 +63,7 @@ export function HomeScreen() {
             <h2>답변은 이 탭에만 남아요</h2>
             <p>
               로그인이 없고, 탭을 닫으면 답변도 사라져요. 분석할 때만 서버를 거쳐 AI에게 보내고 우리 서버에는
-              저장하지 않아요.
+              저장하지 않아요. 이용 기록에는 답변을 넣지 않아요.
             </p>
           </div>
         </section>
@@ -73,6 +74,9 @@ export function HomeScreen() {
           영화 정보 <a href="https://www.wikidata.org/">Wikidata</a>, 음악 정보{' '}
           <a href="https://music.apple.com/">Apple</a>, 캐릭터와 아이콘{' '}
           <a href="https://openmoji.org/">OpenMoji</a> (CC BY-SA 4.0)
+        </p>
+        <p>
+          <a href="/privacy.html">개인정보와 이용 기록</a> · <a href={fontLicense}>글꼴 라이선스</a>
         </p>
       </footer>
     </div>

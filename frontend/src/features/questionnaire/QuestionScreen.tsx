@@ -3,6 +3,7 @@ import type { Location } from '../../app/useRoute'
 import { navigate } from '../../app/useRoute'
 import { answerState, missingPart, worksElsewhere } from '../../session/answers'
 import { saveAnswer, useSession } from '../../session/store'
+import { measure } from '../../shared/measure'
 import { prefersReducedMotion } from '../../shared/motion'
 import { Icon } from '../../shared/ui/Icon'
 import { Sheet } from '../../shared/ui/Sheet'
@@ -68,9 +69,13 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
     else if (!isFirst) headingRef.current?.focus({ preventScroll: true })
   }, [question.id, isFirst])
 
-  const update = (next: Answer) => saveAnswer(theme.id, question.id, next)
+  const update = (next: Answer) => {
+    if (!Object.keys(answers).length) measure('quiz_start', { theme: theme.id })
+    saveAnswer(theme.id, question.id, next)
+  }
 
-  const goNext = () => {
+  const goNext = (skipped: boolean) => {
+    measure('question_done', { theme: theme.id, question: question.id, step: index + 1, skipped })
     if (isEnd) navigate({ page: 'review', theme: theme.id })
     else navigate({ page: 'question', theme: theme.id, index: index + 1 })
   }
@@ -84,7 +89,7 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
       return
     }
     if (isEmpty) update({ skip: 'none' })
-    goNext()
+    goNext(isEmpty || Boolean(answer?.skip))
   }
 
   const nextLabel =
@@ -150,7 +155,7 @@ export function QuestionScreen({ theme, index, direction, isFirst }: QuestionScr
                     key={skip.reason}
                     onClick={() => {
                       update({ skip: skip.reason })
-                      goNext()
+                      goNext(true)
                     }}
                     type="button"
                   >

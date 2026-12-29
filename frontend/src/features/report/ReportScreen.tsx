@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { toHash } from '../../app/routes'
 import type { FallbackReason, Report } from '../../api/reports'
 import { isLoadingPicks, loadFanLine, reloadPicks } from '../../session/analysis'
+import { measure } from '../../shared/measure'
 import { nextStep } from '../../session/nextStep'
 import { isResultCurrent, useSession, type Result } from '../../session/store'
 import { PALETTES, toneStyle } from '../../shared/palettes'
@@ -144,7 +145,7 @@ function Notice({ theme, reason, isCurrent }: NoticeProps) {
 function OtherTheme({ theme }: { theme: Theme }) {
   const step = nextStep(theme, useSession(theme.id))
   return (
-    <a className={styles.other} data-kind={theme.id} href={toHash(step.route)}>
+    <a className={styles.other} data-kind={theme.id} href={toHash(step.route)} onClick={() => measure('other_theme', { to: theme.id })}>
       <span>
         <strong>{theme.name} 취향도 꺼내볼까요?</strong>
         <small>
@@ -170,7 +171,7 @@ function Disclaimer({ report, hasFanLine }: { report: Report; hasFanLine: boolea
         {hasFanLine ? ' 팬끼리 통하는 이야기는 조사한 결과가 아니라 AI가 쓴 농담이에요.' : null}
       </p>
       <p>
-        {report.fallbackReason ? '이 카드는 AI 없이 만들었어요. ' : '이 카드는 Claude가 답변을 읽고 만들었어요. '}
+        {report.fallbackReason ? '이 카드는 AI 없이 만들었어요. ' : '이 카드는 생성형 AI가 답변을 읽고 만들었어요. '}
         캐릭터와 아이콘:{' '}
         <a href="https://openmoji.org/" rel="noreferrer" target="_blank">
           OpenMoji

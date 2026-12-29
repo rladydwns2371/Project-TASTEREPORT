@@ -1,5 +1,6 @@
 import { ApiError, isAbort } from '../api/client'
 import { requestFanLine, requestRecommendations, requestReport, type FanLine } from '../api/reports'
+import { measure } from '../shared/measure'
 import { createStore, useStore, type Store } from '../shared/store'
 import { THEMES, type Answers, type ThemeId } from '../themes'
 import { EMPTY_SESSION, saveFanLine, savePicks, saveResult, sessions, type Picks } from './store'
@@ -37,7 +38,10 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
   const { answers } = sessions[themeId].get()
   const card = new AbortController()
   cardRequests[themeId] = card
-  analyses[themeId].set({ status: 'running', startedAt: Date.now() })
+  const startedAt = Date.now()
+  const seconds = () => Math.round((Date.now() - startedAt) / 100) / 10
+  analyses[themeId].set({ status: 'running', startedAt })
+  measure('analysis_start', { theme: themeId })
   // All requests start together, but only the card decides when the report opens.
   const picks = requestPicks(themeId, answers)
   const fanLine = askFanLine(themeId, answers)
@@ -51,6 +55,13 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
       new Promise((resolve) => window.setTimeout(resolve, MIN_STAGE_MS)),
     ])
     if (card.signal.aborted) return false
+    const reason = report.fallbackReason
+    measure('analysis_done', {
+      theme: themeId,
+      seconds: seconds(),
+      by: reason ? 'rules' : 'ai',
+      reason: reason ?? 'none',
+    })
     saveResult(themeId, { report, answers, picks: LOADING_PICKS, createdAt: Date.now() })
     void settlePicks(themeId, picks)
     void settleFanLine(themeId, fanLine)
@@ -62,6 +73,7 @@ export async function startAnalysis(themeId: ThemeId): Promise<boolean> {
     if (fanLineRequests[themeId] === fanLine.controller) abortFanLine(themeId)
     if (cardRequests[themeId] !== card || isAbort(error)) return false
     const message = error instanceof ApiError ? error.message : '분석 중에 문제가 생겼어요. 다시 시도해 주세요.'
+    measure('analysis_failed', { theme: themeId, seconds: seconds() })
     analyses[themeId].set({ status: 'failed', message })
     return false
   } finally {
@@ -134,6 +146,7 @@ async function settlePicks(themeId: ThemeId, { controller, done }: PicksRequest)
   if (picksRequests[themeId] !== controller) return
   delete picksRequests[themeId]
   if (!picks) return
+  measure('picks_done', { theme: themeId, count: picks.items.length })
   // Asking again must not cost what is already there.
   const shown = sessions[themeId].get().result?.picks.items ?? []
   const isWorse = picks.items.length < shown.length

@@ -29,6 +29,7 @@ export function ReviewScreen({ theme }: { theme: Theme }) {
             이 {theme.id === 'movie' ? '답변' : '선곡'}들로 취향을 읽어볼게요.
           </h1>
           <p>답마다 읽는 무게가 달라요. 바꾸고 싶은 답은 눌러서 고칠 수 있어요.</p>
+          <p>분석을 누르면 생성형 AI가 이 답변을 읽고 결과를 써요.</p>
         </header>
 
         <div className={styles.groups}>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>개인정보와 이용 기록 · Taste Report</title>
+    <meta name="description" content="Taste Report가 답변과 이용 기록을 어떻게 다루는지 적은 문서예요." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        margin: 0;
+        background: #fff;
+        color: #181a20;
+        font: 1rem/1.7 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+      main { max-width: 680px; margin: 0 auto; padding: 40px 20px 72px; }
+      h1 { font-size: 1.75rem; line-height: 1.3; }
+      h2 { margin-top: 2.2em; font-size: 1.2rem; }
+      a { color: inherit; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+      tr > :first-child { white-space: nowrap; }
+      th, td { padding: 10px 8px 10px 0; border-bottom: 1px solid #d5d7dd; text-align: left; vertical-align: top; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">Taste Report로 돌아가기</a></p>
+      <h1>개인정보와 이용 기록</h1>
+      <p>
+        Taste Report는 개인이 만든 비상업 서비스예요. 회원가입이 없고 이름, 연락처, 생년월일을 묻지 않아요.
+        직접 쓰는 칸에 나나 다른 사람을 알아볼 수 있는 내용은 적지 말아 주세요.
+      </p>
+
+      <h2>답변은 이렇게 쓰여요</h2>
+      <ul>
+        <li>답변과 결과는 지금 쓰는 브라우저 탭에만 저장되고, 탭을 닫으면 사라져요.</li>
+        <li>분석을 누르면 답변이 우리 서버를 거쳐 미국 Anthropic의 생성형 AI로 가요. 우리 서버는 답변을 저장하지 않아요.</li>
+        <li>검색어는 작품을 찾으려고 Wikimedia(영화)와 Apple(음악)에 보내요. 방문자의 IP 주소는 함께 보내지 않아요.</li>
+      </ul>
+
+      <h2>이용 기록은 이만큼만 세요</h2>
+      <p>
+        어디서 불편한지 알려고 방문, 테마 선택, 질문 번호, 건너뛰었는지, 분석 성공과 걸린 시간, 추천과 공유 버튼을
+        누른 일, 들어온 링크의 표시(예: 인스타그램 릴스 번호), 앱 안의 브라우저 종류를 세요. 탭마다 무작위 번호를
+        하나 붙이고 쿠키는 쓰지 않아요. 번호는 탭을 닫으면 사라져서 다음에 와도 같은 사람인지 알 수 없어요.
+      </p>
+      <p><b>검색어, 고른 작품, 직접 쓴 글, AI가 쓴 결과는 이용 기록에 넣지 않아요.</b></p>
+      <p>
+        원하지 않으면 브라우저 설정에서 ‘추적 안 함(Do Not Track)’이나 Global Privacy Control을 켜 주세요. 그러면 기록을
+        보내지 않고, 서비스는 똑같이 쓸 수 있어요.
+      </p>
+
+      <h2>일을 맡긴 곳</h2>
+      <p>화면이 열리거나 버튼을 누를 때 인터넷으로 전송돼요.</p>
+      <table>
+        <thead>
+          <tr><th scope="col">어디</th><th scope="col">무엇을 왜</th><th scope="col">얼마나</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Anthropic<br />(미국)</td><td>답변. 결과와 추천 만들기</td><td>30일 안에 삭제. 이용 정책 위반이 의심되면 더 길 수 있어요</td></tr>
+          <tr><td>Vercel<br />(미국)</td><td>IP 주소와 접속 기록. 사이트와 서버 운영</td><td>Vercel의 기록 보관 기간</td></tr>
+          <tr><td>PostHog<br />(유럽연합)</td><td>위의 이용 기록. 이용 통계. 전송할 때 쓰인 IP 주소는 저장하지 않게 설정해요</td><td>1년</td></tr>
+          <tr><td>Google Fonts,<br />jsDelivr</td><td>IP 주소. 글꼴 파일 받기</td><td>각 회사의 정책</td></tr>
+        </tbody>
+      </table>
+      <p>한 사람이 AI를 너무 많이 부르지 못하게 IP 주소를 서버 메모리에 잠깐 두고, 저장하거나 기록하지 않아요.</p>
+
+      <h2>문의</h2>
+      <p>
+        <a href="https://github.com/rladydwns2371/Project-TASTEREPORT/issues">GitHub 이슈</a>로 알려 주세요. 누구나 볼 수
+        있는 곳이니 개인적인 내용은 빼고 적어 주세요.
+      </p>
+      <p>2026년 12월 29일부터 적용해요.</p>
+    </main>
+  </body>
+</html>

@@ -71,13 +71,14 @@ export function drawCard(
   report: Report,
   picks: string[],
   character: CanvasImageSource,
+  site: string,
 ) {
   const palette = PALETTES[report.palette]
   context.fillStyle = palette.background
   context.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
   if (report.theme === 'movie') drawMovie(context, report, palette, character)
   else drawMusic(context, report, palette, character)
-  drawClosing(context, report, picks, palette)
+  drawClosing(context, report, picks, palette, site)
   drawSpine(context, report.theme, palette)
 }
 
@@ -278,17 +279,26 @@ function drawDashes(context: Context, from: number, to: number, y: number) {
   context.restore()
 }
 
-function drawClosing(context: Context, report: Report, picks: string[], palette: Palette) {
+/** The saved picture travels without its page, so the address and the mark for AI texts are in it. */
+function drawClosing(
+  context: Context,
+  report: Report,
+  picks: string[],
+  palette: Palette,
+  site: string,
+) {
   const oneLiner = layoutText(context, report.oneLiner, WIDTH, ONE_LINER)
-  const bottom = picks.length ? 1764 : 1826
+  const bottom = picks.length ? 1754 : 1800
   const top = SHEET_BOTTOM + 26 + Math.max((bottom - SHEET_BOTTOM - 26 - oneLiner.height) / 2, 0)
   paintText(context, oneLiner, LEFT, top, palette.text)
   if (picks.length) drawPicks(context, report, picks, palette)
+  paintLine(context, `나도 해보기 ${site}`, LEFT, 1840, fontOf('body', 34, 750), palette.accent)
+  const isWrittenByAi = !report.fallbackReason || picks.length > 0
   paintLine(
     context,
-    '캐릭터: OpenMoji · CC BY-SA 4.0',
+    `${isWrittenByAi ? 'AI 생성 결과 · ' : ''}캐릭터: OpenMoji · CC BY-SA 4.0`,
     LEFT,
-    1868,
+    1888,
     fontOf('body', 26, 500),
     palette.text,
   )
@@ -296,7 +306,7 @@ function drawClosing(context: Context, report: Report, picks: string[], palette:
 
 /** One line with as many titles as fit. */
 function drawPicks(context: Context, report: Report, picks: string[], palette: Palette) {
-  const middle = 1804
+  const middle = 1788
   const label = report.theme === 'movie' ? '다음에 볼 영화' : '다음에 들을 노래'
   const labelFont = fontOf('body', 34, 750)
   const titleFont = fontOf('body', 34, 500)

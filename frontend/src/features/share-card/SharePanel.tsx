@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { Report } from '../../api/reports'
+import { inAppBrowser, measure } from '../../shared/measure'
 import { Icon } from '../../shared/ui/Icon'
 import styles from './SharePanel.module.css'
 import { reportNumbers, shareText } from './shareText'
 import { useShareCard } from './useShareCard'
 
-const siteLink = () => window.location.origin + window.location.pathname
+/** The tags tell a visitor who came through a shared card from one who came through a reel. */
+const siteLink = () =>
+  `${window.location.origin}${window.location.pathname}?utm_source=share&utm_medium=card`
+
+/** Browsers inside apps can drop a download without telling the page. */
+const IS_IN_APP = inAppBrowser() !== null
 
 export function SharePanel({ report, picks }: { report: Report; picks: string[] }) {
   const card = useShareCard(report, picks)
@@ -21,8 +27,10 @@ export function SharePanel({ report, picks }: { report: Report; picks: string[] 
 
   const share = async () => {
     if (!file) return
+    measure('share_open', { theme: report.theme })
     try {
       await navigator.share({ files: [file], text: shareText(report, siteLink()) })
+      measure('share_done', { theme: report.theme })
     } catch (error) {
       // Closing the share menu is not a problem worth a message.
       if (error instanceof DOMException && error.name === 'AbortError') return
@@ -33,6 +41,7 @@ export function SharePanel({ report, picks }: { report: Report; picks: string[] 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(shareText(report, siteLink()))
+      measure('text_copy', { theme: report.theme })
       setMessage('결과를 글로 복사했어요')
     } catch {
       setMessage('복사하지 못했어요. 이미지로 저장해 주세요.')
@@ -57,7 +66,11 @@ export function SharePanel({ report, picks }: { report: Report; picks: string[] 
             </p>
           )}
         </div>
-        <p className={styles.tip}>이미지를 길게 눌러도 저장할 수 있어요.</p>
+        <p className={styles.tip}>
+          {IS_IN_APP
+            ? '저장이 안 되면 이미지를 길게 누르거나 화면을 캡처해 주세요.'
+            : '이미지를 길게 눌러도 저장할 수 있어요.'}
+        </p>
 
         <div className={styles.actions}>
           {canShare ? (
@@ -70,7 +83,10 @@ export function SharePanel({ report, picks }: { report: Report; picks: string[] 
               className={canShare ? 'button' : 'button button-primary'}
               download={card.file.name}
               href={card.url}
-              onClick={() => setMessage('카드 이미지를 저장했어요')}
+              onClick={() => {
+                measure('card_save', { theme: report.theme })
+                setMessage(IS_IN_APP ? '사진첩에 없으면 화면을 캡처해 주세요' : '카드 이미지를 저장했어요')
+              }}
             >
               <Icon name="download" /> 이미지 저장
             </a>

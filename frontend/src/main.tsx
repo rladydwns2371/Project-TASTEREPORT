@@ -8,6 +8,7 @@ import { wakeServer } from './api/client'
 import { App } from './app/App'
 import { ignoreDoublePresses } from './shared/doublePress'
 import { addFullFonts } from './shared/fonts'
+import { measure } from './shared/measure'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element.')
@@ -23,4 +24,5 @@ createRoot(root).render(
 window.addEventListener('load', () => {
   void addFullFonts()
   wakeServer()
+  measure('visit', {})
 })
