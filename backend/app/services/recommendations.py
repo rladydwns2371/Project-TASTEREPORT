@@ -248,14 +248,9 @@ def _to_recommendation(candidate: _Candidate, choice: Choice) -> VerifiedRecomme
     """Facts come from the catalog. Only the reason and the genre come from Claude."""
     work = candidate.work
     if work.item_type == "movie":
-        credit = work.image_credit
         creator = work.detail
-        credit_label = clip(f"{credit.creator} · {credit.license}", 300) if credit else None
-        credit_url = str(credit.source_url) if credit else None
     else:
         creator = work.subtitle
-        credit_label = "Apple iTunes" if work.image_url else None
-        credit_url = str(work.external_url) if work.image_url and work.external_url else None
     return VerifiedRecommendation(
         title=clip(work.original_title or work.title, 120),
         display_title=clip(work.title, 120),
@@ -264,8 +259,5 @@ def _to_recommendation(candidate: _Candidate, choice: Choice) -> VerifiedRecomme
         reason=choice.reason,
         origin=candidate.origin,
         genre=choice.genre,
-        image_url=str(work.image_url) if work.image_url else None,
         external_url=str(work.external_url) if work.external_url else None,
-        image_credit_label=credit_label,
-        image_credit_url=credit_url,
     )

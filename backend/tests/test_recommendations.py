@@ -119,7 +119,6 @@ def song_catalog(monkeypatch: pytest.MonkeyPatch, **known: list[str]) -> list[li
             # Apple writes the name the way the visitor saw it.
             subtitle={"IU": "아이유"}.get(artist, artist),
             release_year=2019,
-            image_url="https://example.com/cover.jpg",
             external_url="https://music.apple.com/us/song/1",
         )
         return CatalogSong(track, "K-Pop")
@@ -354,7 +353,6 @@ def test_songs_are_chosen_from_what_apple_has_of_the_artists(
     assert (shown(result), result.complete) == (["TOMBOY", "Square", "Stay"], True)
     first = result.items[0]
     assert (first.creator, first.release_year, first.origin) == ("혁오", 2019, "korea")
-    assert first.image_credit_label == "Apple iTunes"
 
 
 def test_a_second_song_of_an_artist_only_fills_a_gap(

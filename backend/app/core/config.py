@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     frontend_origins: str = "http://localhost:5173"
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-haiku-5-5"
+    # Off, because this one sentence costs three times as much as the card and recommendations.
+    fan_line_enabled: bool = False
     # Haiku wrote lines that fit any fan. This one short request is worth the better model.
     fan_line_model: str = "claude-sonnet-5-6"
     analysis_effort: str = "low"

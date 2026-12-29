@@ -49,6 +49,15 @@ def test_the_line_is_about_the_favourite_and_comes_from_its_own_model(
     assert "thinking" not in sent[0]
 
 
+def test_no_line_is_asked_for_unless_it_is_switched_on(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent = stand_in_for_claude(monkeypatch, answer_with(draft().model_dump_json()))
+    assert Settings(_env_file=None).fan_line_enabled is False
+    assert write(settings.model_copy(update={"fan_line_enabled": False})) == FanLineResponse()
+    assert sent == []
+
+
 def test_the_same_favourite_is_asked_about_once(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

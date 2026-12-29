@@ -172,7 +172,7 @@ class ClaudeAnalysisProvider:
 
     async def write_fan_line(self, request: AnalyzeRequest) -> FanLineResponse:
         """One sentence that fans of the visitor's favourite recognise themselves in."""
-        work = fan_line.find_favorite(request)
+        work = fan_line.find_favorite(request) if self.settings.fan_line_enabled else None
         if work is None:
             return FanLineResponse()
         is_remembered, line = fan_line.recall(work)

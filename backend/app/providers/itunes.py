@@ -37,7 +37,7 @@ _BLOCK_SECONDS = 20
 _ATTRIBUTION = CatalogAttribution(
     provider="itunes",
     label="Apple iTunes Search",
-    notice="곡 정보와 앨범 아트는 Apple iTunes Search API에서 가져와요. 한국어 제목은 Apple 한국 스토어 표기예요.",
+    notice="곡 정보는 Apple iTunes Search API에서 가져와요. 한국어 제목은 Apple 한국 스토어 표기예요.",
     url="https://www.apple.com/itunes/",
 )
 
@@ -66,7 +66,6 @@ _KARAOKE_TAG = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 _KARAOKE_MAKER = re.compile(r"\bkaraoke\b|\bnoraebang\b|노래방", re.IGNORECASE)
-_ARTWORK_SIZE = re.compile(r"/\d+x\d+bb\.(jpg|png|webp)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,7 +234,6 @@ class ItunesMusicProvider:
                     original_title=str(name) if str(name) != title else None,
                     subtitle=str(raw.get("primaryGenreName") or "아티스트"),
                     detail=track.title if track else None,
-                    image_url=track.image_url if track else None,
                     external_url=raw.get("artistLinkUrl") or raw.get("artistViewUrl"),
                 )
             )
@@ -343,14 +341,8 @@ class ItunesMusicProvider:
             subtitle=str(local.get("artistName") or artist),
             detail=str(album) if album else None,
             release_year=int(year) if len(year) == 4 and year.isdigit() else None,
-            image_url=cls._large_artwork(raw.get("artworkUrl100")),
             external_url=local.get("trackViewUrl") or raw.get("trackViewUrl"),
         )
-
-    @staticmethod
-    def _large_artwork(url: Any) -> str | None:
-        """Ask for 600px covers. The API links to 100px ones, which look blurred on phones."""
-        return _ARTWORK_SIZE.sub(r"/600x600bb.\1", url) if isinstance(url, str) else None
 
     @staticmethod
     def _shared_korean_titles(

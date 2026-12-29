@@ -30,7 +30,9 @@ def _reset_provider_state() -> Iterator[None]:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(_env_file=None, anthropic_api_key="test-key", catalog_max_retries=0)
+    return Settings(
+        _env_file=None, anthropic_api_key="test-key", catalog_max_retries=0, fan_line_enabled=True
+    )
 
 
 def run_with_transport[T](

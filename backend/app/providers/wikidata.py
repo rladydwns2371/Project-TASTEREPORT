@@ -1,11 +1,9 @@
 import asyncio
-import html
 import logging
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import unquote, urlparse
 
 import httpx
 
@@ -29,7 +27,6 @@ from app.providers.matching import (
 )
 from app.schemas.catalog import (
     CatalogAttribution,
-    CatalogImageCredit,
     CatalogItem,
     CatalogSearchResponse,
 )
@@ -39,12 +36,10 @@ logger = logging.getLogger(__name__)
 _CACHE_TTL_SECONDS = 6 * 60 * 60.0
 # The film-only search already returned usable titles by then, so stop waiting for details.
 _DETAIL_BUDGET_SECONDS = 5.0
-_IMAGE_CREDIT_BUDGET_SECONDS = 2.0
 _MAX_CANDIDATES = 40
 _MAX_RESULTS = 12
 _MAX_INDEX_RESULTS = 8
 
-_HTML_TAG = re.compile(r"<[^>]+>")
 _WIKIDATA_ID = re.compile(r"^Q\d+$")
 _FILM_NOTE = re.compile(r"\s*\((?:[^()]*영화|\d{4}년)\)$")
 _YEAR_IN_TEXT = re.compile(r"\b(1[89]\d{2}|20\d{2})(?=년|\b)")
@@ -59,8 +54,8 @@ _ENGLISH_PAGE_NAMES = ("{title} ({year} film)", "{title} (film)", "{title}")
 
 _ATTRIBUTION = CatalogAttribution(
     provider="wikidata",
-    label="Wikidata · Wikimedia Commons",
-    notice="영화 정보는 Wikidata(CC0)에서 가져와요. 이미지는 라이선스를 확인한 것만 보여드려요.",
+    label="Wikidata",
+    notice="영화 정보는 Wikidata(CC0)에서 가져와요. 표지는 직접 그린 그림이에요.",
     url="https://www.wikidata.org/",
 )
 
@@ -80,7 +75,6 @@ class FilmDetail:
     original_titles: list[str] = field(default_factory=list)
     countries: set[str] = field(default_factory=set)
     sitelinks: int = 0
-    image_url: str | None = None
 
     @property
     def title(self) -> str:
@@ -101,7 +95,6 @@ class WikidataMovieProvider:
     korean_wikipedia_url = "https://ko.wikipedia.org/w/api.php"
     english_wikipedia_url = "https://en.wikipedia.org/w/api.php"
     sparql_url = "https://query.wikidata.org/sparql"
-    commons_url = "https://commons.wikimedia.org/w/api.php"
 
     def __init__(
         self,
@@ -133,15 +126,13 @@ class WikidataMovieProvider:
             return known
         online = await self._search_online(" ".join(query.split()))
         found = {item.provider_id: item for item in online.items}
-        items = []
         for item in known.items:
-            same = found.pop(item.provider_id, None)
-            if same and same.image_url:
-                image = {"image_url": same.image_url, "image_credit": same.image_credit}
-                item = item.model_copy(update=image)
-            items.append(item)
+            found.pop(item.provider_id, None)
         return CatalogSearchResponse(
-            items=[*items, *found.values()], page=page, has_more=False, attribution=_ATTRIBUTION
+            items=[*known.items, *found.values()],
+            page=page,
+            has_more=False,
+            attribution=_ATTRIBUTION,
         )
 
     @staticmethod
@@ -186,17 +177,8 @@ class WikidataMovieProvider:
         ranked_ids = sorted(
             details, key=lambda item_id: -self._rank(query, details[item_id], item_id in films)
         )[:_MAX_RESULTS]
-        credits = await self._fetch_image_credits_in_budget(
-            {item_id: details[item_id] for item_id in ranked_ids}
-        )
-        if credits is None:
-            credits = {}
-            is_partial = True
         result = CatalogSearchResponse(
-            items=[
-                self._to_item(item_id, details[item_id], credits.get(item_id))
-                for item_id in ranked_ids
-            ],
+            items=[self._to_item(item_id, details[item_id]) for item_id in ranked_ids],
             page=1,
             has_more=False,
             attribution=_ATTRIBUTION,
@@ -257,11 +239,8 @@ class WikidataMovieProvider:
                         candidates[index], ids, extra, require_title=True
                     )
 
-        chosen = {item_id: details[item_id] for item_id in matches if item_id}
-        credits = await self._fetch_image_credits_in_budget(chosen) or {}
         return [
-            self._to_item(item_id, details[item_id], credits.get(item_id)) if item_id else None
-            for item_id in matches
+            self._to_item(item_id, details[item_id]) if item_id else None for item_id in matches
         ]
 
     async def _search_labels(self, query: str) -> list[str]:
@@ -416,12 +395,11 @@ class WikidataMovieProvider:
             return {}
         values = " ".join(f"wd:{item_id}" for item_id in item_ids)
         query = f"""
-SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?directorLabel
+SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?originalTitle ?directorLabel
        ?country ?sitelinks WHERE {{
   VALUES ?item {{ {values} }}
   ?item wdt:P31/wdt:P279* wd:Q11424.
   OPTIONAL {{ ?item wdt:P577 ?date. }}
-  OPTIONAL {{ ?item wdt:P18 ?image. }}
   OPTIONAL {{ ?item wdt:P1476 ?originalTitle. }}
   OPTIONAL {{ ?item wdt:P57 ?director. }}
   OPTIONAL {{ ?item wdt:P495 ?country. }}
@@ -470,82 +448,7 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
             sitelinks = self._binding_value(binding, "sitelinks")
             if sitelinks.isdigit():
                 detail.sitelinks = max(detail.sitelinks, int(sitelinks))
-            detail.image_url = detail.image_url or self._binding_value(binding, "image") or None
         return details
-
-    async def _fetch_image_credits_in_budget(
-        self, details: Mapping[str, FilmDetail]
-    ) -> dict[str, CatalogImageCredit] | None:
-        """Images are optional. A slow or failing Commons must not hold back the film list.
-
-        Returns `None` when Commons did not answer, which is not the same as having no images.
-        """
-        if _cooldown.remaining_seconds:
-            return None
-        try:
-            async with asyncio.timeout(_IMAGE_CREDIT_BUDGET_SECONDS):
-                return await self._fetch_image_credits(details)
-        except (TimeoutError, CatalogProviderError):
-            return None
-
-    async def _fetch_image_credits(
-        self, details: Mapping[str, FilmDetail]
-    ) -> dict[str, CatalogImageCredit]:
-        filenames = {
-            item_id: filename
-            for item_id, detail in details.items()
-            if detail.image_url and (filename := self._commons_filename(detail.image_url))
-        }
-        if not filenames:
-            return {}
-
-        payload = await self._request_json(
-            self.commons_url,
-            params={
-                "action": "query",
-                "format": "json",
-                "prop": "imageinfo",
-                "iiprop": "url|extmetadata",
-                "iiurlwidth": 500,
-                "titles": "|".join(f"File:{name}" for name in filenames.values()),
-            },
-        )
-        query = payload.get("query")
-        pages = query.get("pages", {}) if isinstance(query, dict) else {}
-        if not isinstance(pages, dict):
-            return {}
-
-        by_filename: dict[str, tuple[str, CatalogImageCredit]] = {}
-        for page_data in pages.values():
-            if not isinstance(page_data, dict):
-                continue
-            title = str(page_data.get("title", ""))
-            image_info = page_data.get("imageinfo", [])
-            if not title.startswith("File:") or not isinstance(image_info, list) or not image_info:
-                continue
-            info = image_info[0]
-            metadata = info.get("extmetadata", {}) if isinstance(info, dict) else {}
-            license_name = self._metadata_value(metadata, "LicenseShortName")
-            source_url = str(info.get("descriptionurl", ""))
-            thumb_url = str(info.get("thumburl", ""))
-            if not license_name or not source_url or not thumb_url:
-                continue
-            creator = self._clean_credit(self._metadata_value(metadata, "Artist"))
-            credit = CatalogImageCredit(
-                creator=creator or "저작자 정보는 원본 페이지 참고",
-                license=license_name,
-                source_url=source_url,
-                license_url=self._metadata_value(metadata, "LicenseUrl") or None,
-            )
-            by_filename[title[5:].replace("_", " ")] = (thumb_url, credit)
-
-        credits: dict[str, CatalogImageCredit] = {}
-        for item_id, filename in filenames.items():
-            matched = by_filename.get(filename.replace("_", " "))
-            if matched:
-                details[item_id].image_url = matched[0]
-                credits[item_id] = matched[1]
-        return credits
 
     async def _request_json(
         self,
@@ -675,9 +578,7 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
         )
 
     @staticmethod
-    def _to_item(
-        item_id: str, detail: FilmDetail, credit: CatalogImageCredit | None
-    ) -> CatalogItem:
+    def _to_item(item_id: str, detail: FilmDetail) -> CatalogItem:
         original_title = next(
             (
                 name
@@ -695,8 +596,6 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
             subtitle=original_title,
             detail=", ".join(detail.directors[:2]) or detail.description,
             release_year=detail.year,
-            image_url=detail.image_url if credit else None,
-            image_credit=credit,
             external_url=f"https://www.wikidata.org/wiki/{item_id}",
         )
 
@@ -725,22 +624,6 @@ SELECT ?item ?itemLabel ?itemDescription ?koTitle ?date ?image ?originalTitle ?d
     def _binding_value(binding: dict[str, Any], key: str) -> str:
         raw = binding.get(key)
         return str(raw.get("value", "")) if isinstance(raw, dict) else ""
-
-    @staticmethod
-    def _commons_filename(image_url: str) -> str | None:
-        path = unquote(urlparse(image_url).path)
-        marker = "/Special:FilePath/"
-        return path.split(marker, 1)[1] if marker in path else None
-
-    @staticmethod
-    def _metadata_value(metadata: Any, key: str) -> str:
-        if not isinstance(metadata, dict) or not isinstance(metadata.get(key), dict):
-            return ""
-        return str(metadata[key].get("value", ""))
-
-    @staticmethod
-    def _clean_credit(value: str) -> str:
-        return " ".join(html.unescape(_HTML_TAG.sub(" ", value)).split())
 
 
 def _unique(groups: Iterable[Iterable[str]]) -> list[str]:

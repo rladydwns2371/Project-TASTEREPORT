@@ -91,16 +91,6 @@ def film_search_response(films: dict[str, tuple[str, str]]) -> httpx.Response:
     )
 
 
-def image_response(filename: str) -> httpx.Response:
-    info = {
-        "descriptionurl": f"https://commons.wikimedia.org/wiki/File:{filename}",
-        "thumburl": f"https://upload.wikimedia.org/500px-{filename}",
-        "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}},
-    }
-    page = {"title": f"File:{filename}", "imageinfo": [info]}
-    return httpx.Response(200, json={"query": {"pages": {"1": page}}})
-
-
 def test_korean_search_shows_the_korean_release_title_first(settings: Settings) -> None:
     calls: Counter[str] = Counter()
 
@@ -118,7 +108,6 @@ def test_korean_search_shows_the_korean_release_title_first(settings: Settings) 
     assert [item.title for item in result.items] == ["그녀", "엽기적인 그녀"]
     assert result.items[0].subtitle == "Her"
     assert result.items[0].release_year == 2013
-    # No image on either film, so Commons is not asked.
     assert calls == {"ko.wikipedia.org": 1, "www.wikidata.org": 1, "query.wikidata.org": 1}
 
 
@@ -171,18 +160,13 @@ def test_search_shows_titles_when_details_are_unavailable(settings: Settings) ->
     assert result.items[0].detail == "2006년 봉준호 감독의 영화"
 
 
-@pytest.mark.parametrize(
-    "failing_host", ["ko.wikipedia.org", "query.wikidata.org", "commons.wikimedia.org"]
-)
+@pytest.mark.parametrize("failing_host", ["ko.wikipedia.org", "query.wikidata.org"])
 def test_an_incomplete_answer_is_not_kept_for_hours(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, failing_host: str
 ) -> None:
     now = 0.0
     is_failing = True
     monkeypatch.setattr(wikidata._cache, "_clock", lambda: now)
-    monkeypatch.setitem(
-        FILMS["Q182218"], "image", "http://commons.wikimedia.org/wiki/Special:FilePath/Host.jpg"
-    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         if is_failing and request.url.host == failing_host:
@@ -191,21 +175,19 @@ def test_an_incomplete_answer_is_not_kept_for_hours(
             return pages_response({"괴물 (2006년 영화)": "Q182218", "괴물 (2023년 영화)": "Q114"})
         if request.url.host == "www.wikidata.org":
             return film_search_response({"Q182218": ("괴물", "2006년 영화")})
-        if request.url.host == "commons.wikimedia.org":
-            return image_response("Host.jpg")
         return sparql_response(request)
 
-    async def main(client: httpx.AsyncClient) -> list[tuple[int, str | None, bool]]:
+    async def main(client: httpx.AsyncClient) -> list[tuple[int, str | None]]:
         nonlocal now, is_failing
         provider = online_provider(settings, client)
         seen = []
         for now, is_failing in ((0.0, True), (60.0, False), (3600.0, True)):
             items = (await provider.search("괴물", 1)).items
-            seen.append((len(items), items[0].detail, items[0].image_url is not None))
+            seen.append((len(items), items[0].detail))
         return seen
 
     first, second, third = run_with_transport(handler, main)
-    complete = (2, "봉준호", True)
+    complete = (2, "봉준호")
     assert first != complete
     assert second == complete
     # The complete answer stays, so a later failure does not matter.

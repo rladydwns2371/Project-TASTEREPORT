@@ -52,7 +52,8 @@ def test_track_search_uses_korean_titles_and_large_covers(settings: Settings) ->
         "아이유",
     )
     assert track.release_year == 2017
-    assert str(track.image_url).endswith("/600x600bb.jpg")
+    # Apple lends its covers to promote its store, not to a quiz.
+    assert track.image_url is None
 
 
 def test_track_search_keeps_original_names_when_the_korean_lookup_fails(
@@ -86,7 +87,6 @@ def test_artist_search_adds_a_song_so_namesakes_can_be_told_apart(settings: Sett
     )
     first, second = result.items
     assert (first.title, first.original_title, first.detail) == ("아이유", "Iu", "밤편지")
-    assert first.image_url is not None
     assert (second.title, second.detail) == ("I.U.", None)
 
 
