@@ -135,6 +135,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] `FAN_LINE_MODEL`은 비워 두면 `claude-sonnet-5-6`이다. 이 한 문장은 처음 묻는 작품마다 약 $0.007이 든다(2026-12-28에 비교 시험의 토큰 수로 계산).
 - [ ] `ANALYSIS_EFFORT=low`
 - [ ] `ANALYSIS_MAX_RETRIES=0`
+- [ ] `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, `AI_HOURLY_REQUESTS_PER_IP`. 비워 두면 $1, $10, 90회다. 급하면 `AI_ENABLED=false`로 Claude만 끈다
 - [ ] `WIKIMEDIA_USER_AGENT`에 실제 배포 URL 또는 연락처 포함. 온라인 영화 검색의 한도가 분당 10회에서 200회로 늘어난다. 빠져 있으면 서버가 시작할 때 로그에 경고를 남긴다.
 - [ ] `CATALOG_TIMEOUT_SECONDS=8`
 - [ ] `CATALOG_MAX_RETRIES=1`
@@ -147,7 +148,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 
 - Expires는 `Never`나 교체할 날짜로 정한다. 만들 때만 정할 수 있고, 만료된 키는 되살릴 수 없다. 만료된 키로 부르면 401이 돌아온다.
 - Scope는 작업 공간 하나로 정한다. 조직 전체로 정하면 요청마다 작업 공간 ID를 보내야 해서 지금 코드로는 400이 난다.
-- 공개 API에 호출 제한이 없으므로 Console의 Spend limits에서 월 한도를 함께 정한다.
+- 서버의 비용 한도는 인스턴스마다 따로 세므로 Console의 Spend limits에서 월 한도를 함께 정한다.
 
 키를 교체한 뒤에는 `/api/health`만으로 끝내지 않는다. health는 외부 AI 인증을 확인하지 않으므로 영화·음악의 카드와 추천을 각각 한 번 실제 호출하고 `generated_by: claude`, 추천 1개 이상을 확인한다. 만료·무효 키는 `fallback_reason: not_configured`인 규칙 카드와 `retryable: false`인 추천 응답으로 나타난다.
 
@@ -187,6 +188,8 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] 장애 시 보여줄 로컬 실행 또는 녹화 대안을 준비한다.
 
 ## 9. Vercel에서 옮기기
+
+> 2026-12-29에 상업 운영을 전제로 다시 비교했다. 최신 추천안과 순서는 `docs/operations/infrastructure.md`를 따른다.
 
 Vercel을 떠나 무료이고 품질이 더 나은 곳에 계속 배포하기로 했다. 옮길 곳은 정하지 않았다. 아래는 2026-12-27에 확인한 내용이다.
 

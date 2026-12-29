@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 
+from app.core.ai_guard import visitor_address
 from app.core.config import Settings, get_settings
 from app.providers.ai_errors import AnalysisError
 from app.providers.claude import ClaudeAnalysisProvider
@@ -22,8 +23,9 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 def get_analysis_provider(
     settings: Annotated[Settings, Depends(get_settings)],
+    visitor: Annotated[str | None, Depends(visitor_address)],
 ) -> ClaudeAnalysisProvider:
-    return ClaudeAnalysisProvider(settings)
+    return ClaudeAnalysisProvider(settings, visitor)
 
 
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:

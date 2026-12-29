@@ -8,6 +8,7 @@ import httpx2  # the HTTP library of the Anthropic SDK
 import pytest
 from anthropic import AsyncAnthropic
 
+from app.core.ai_guard import guard
 from app.core.config import Settings
 from app.providers import claude, itunes, wikidata
 from app.schemas.reports import AnalyzeRequest
@@ -23,6 +24,7 @@ def _reset_provider_state() -> Iterator[None]:
         provider._cache.clear()
         provider._cooldown.clear()
     fan_line._cache.clear()
+    guard.clear()
     yield
 
 

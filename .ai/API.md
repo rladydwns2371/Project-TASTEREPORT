@@ -169,7 +169,7 @@ Query:
 |---|---|
 | `not_configured` | API 키가 없거나 인증에 실패함. 다시 시도해도 같으므로 화면이 재시도를 권하지 않는다 |
 | `timeout` | 25초 안에 답이 오지 않음 |
-| `rate_limited` | Claude의 호출 제한 |
+| `rate_limited` | Claude의 호출 제한, 또는 서버가 정한 비용 한도나 주소별 요청 한도에 닿음 |
 | `unavailable` | Claude의 장애 또는 연결 실패 |
 | `invalid_output` | 형식이나 근거 질문이 맞지 않음 |
 

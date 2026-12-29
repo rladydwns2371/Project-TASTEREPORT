@@ -15,6 +15,7 @@ from anthropic import (
 )
 from pydantic import BaseModel, ValidationError
 
+from app.core.ai_guard import Step, cost_of, guard
 from app.core.config import Settings
 from app.prompts.common import CARD_REMINDER, COMMON_SYSTEM_PROMPT
 from app.prompts.fan_line import FAN_LINE_PROMPT
@@ -55,8 +56,9 @@ MODELS_THAT_WRITE_RIGHT_AWAY = {"claude-haiku-5-5"}
 
 
 class ClaudeAnalysisProvider:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, visitor: str | None = None) -> None:
         self.settings = settings
+        self.visitor = visitor
         # What this visitor waited for, as entries of a Server-Timing header. Browsers show them, so
         # a slow card or a short list of recommendations can be explained without the server's log.
         self.timings: list[str] = []
@@ -66,10 +68,11 @@ class ClaudeAnalysisProvider:
         self.timings.append(f'{step};dur={milliseconds:.0f};desc="{result}"')
 
     @asynccontextmanager
-    async def _claude(self) -> AsyncIterator[AsyncAnthropic]:
+    async def _claude(self, step: Step) -> AsyncIterator[AsyncAnthropic]:
         """A client for one request of a visitor. The time limit covers all it is asked."""
         if not self.settings.anthropic_api_key:
             raise AnalysisNotConfiguredError
+        guard.admit(self.settings, step, self.visitor)
         client = AsyncAnthropic(
             api_key=self.settings.anthropic_api_key,
             timeout=TIMEOUT_SECONDS,
@@ -94,6 +97,7 @@ class ClaudeAnalysisProvider:
         """One answer in the given shape. Whatever goes wrong becomes one of our own errors."""
         started_at = time.perf_counter()
         model = model or self.settings.anthropic_model
+        reserved = guard.reserve(self.settings, model, system + content, MAX_TOKENS)
         try:
             response = await client.messages.parse(
                 model=model,
@@ -105,12 +109,14 @@ class ClaudeAnalysisProvider:
                 output_format=shape,
             )
         except RateLimitError as exc:
+            guard.settle(reserved, 0)
             raise AnalysisRateLimitError from exc
         except APITimeoutError as exc:
             raise AnalysisTimeoutError from exc
         except APIConnectionError as exc:
             raise AnalysisUnavailableError from exc
         except APIStatusError as exc:
+            guard.settle(reserved, 0)
             logger.warning(
                 "Claude request failed shape=%s status=%s error_type=%s",
                 shape.__name__,
@@ -131,6 +137,8 @@ class ClaudeAnalysisProvider:
             where, rule = problems[0]
             self._note("claude", started_at, f"invalid {'.'.join(map(str, (*where, rule)))}")
             raise AnalysisInvalidOutputError("answer does not fit the schema") from exc
+        usage = response.usage
+        guard.settle(reserved, cost_of(model, usage.input_tokens, usage.output_tokens))
         if response.parsed_output is None:
             logger.warning(
                 "Claude gave no answer shape=%s stop_reason=%s",
@@ -155,7 +163,7 @@ class ClaudeAnalysisProvider:
         system = f"{COMMON_SYSTEM_PROMPT}\n\n{theme_prompt}"
         content = f"{build_analysis_payload(request)}\n\n{CARD_REMINDER}"
 
-        async with self._claude() as client:
+        async with self._claude("card") as client:
 
             async def write_card() -> ReportResponse:
                 return to_report(request, await self._ask(client, system, content, output_model))
@@ -169,7 +177,7 @@ class ClaudeAnalysisProvider:
             return FanLineResponse()
         is_remembered, line = fan_line.recall(work)
         if not is_remembered:
-            async with self._claude() as client:
+            async with self._claude("fan_line") as client:
                 draft = await self._ask(
                     client,
                     FAN_LINE_PROMPT,
@@ -183,7 +191,7 @@ class ClaudeAnalysisProvider:
 
     async def recommend(self, request: AnalyzeRequest) -> RecommendationResponse:
         try:
-            async with self._claude() as client:
+            async with self._claude("recommendations") as client:
 
                 async def ask[T: BaseModel](system: str, content: str, shape: type[T]) -> T:
                     return await _once_more_if_broken(
