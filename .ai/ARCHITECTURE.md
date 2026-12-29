@@ -13,7 +13,7 @@ Browser
             └─ FastAPI (:8000)
                  ├─ 설정과 비밀키
                  ├─ 영화 목록 (메모리, 28,585편)
-                 ├─ Wikidata·Wikipedia·Commons / iTunes 어댑터
+                 ├─ Wikidata·Wikipedia / iTunes 어댑터
                  ├─ Claude 분석 어댑터 + 규칙 카드
                  └─ Pydantic 요청·응답·AI 출력 검증
 ```
@@ -88,6 +88,7 @@ backend/
 | `FRONTEND_ORIGINS` | CORS 허용 출처, 쉼표 구분 |
 | `ANTHROPIC_API_KEY` | Claude API 키. `backend/.env`에만 저장하고 Git에 포함하지 않음 |
 | `ANTHROPIC_MODEL` | 분석 모델, 기본값 `claude-haiku-5-5` |
+| `FAN_LINE_ENABLED` | "팬끼리는 알죠"를 켤지. 완료 비용의 76%를 차지해 기본 `false` |
 | `FAN_LINE_MODEL` | 팬끼리 통하는 한 문장에만 쓰는 모델, 기본값 `claude-sonnet-5-6` |
 | `ANALYSIS_EFFORT` | 추론 강도, MVP 기본값 `low` |
 | `ANALYSIS_MAX_RETRIES` | 카드 지연을 막기 위한 SDK 재시도 횟수, 기본 0회 |
@@ -106,6 +107,7 @@ backend/
 | 변수 | 용도 |
 |---|---|
 | `VITE_API_BASE_URL` | API 기준 경로, 기본값 `/api` |
+| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` | 이용 기록을 보낼 PostHog의 공개 키와 주소. 키가 비면 아무것도 보내지 않는다. 보내는 값은 `shared/measure.ts`의 타입이 전부다 |
 | `VITE_SITE_URL` | 링크 미리보기 태그에 쓰는 화면 주소. 비워 두면 Vercel이 빌드에 알려 주는 운영 주소(`VERCEL_PROJECT_PRODUCTION_URL`)를 쓴다 |
 
 ## 6. 오류와 관측성
@@ -176,7 +178,7 @@ CatalogItem = provider + provider_id + item_type + title + original_title + subt
 - **순서.** 제목이 맞는 정도와 알려진 정도를 곱한다. 알려진 정도는 위키백과 문서가 있는 언어의 수이고 한국 영화에는 가산점을 준다. 정확히 같은 제목을 무조건 앞에 두면 '엔드게임'에서 모르는 영화가 먼저 나온다.
 - **알아듣는 입력.** 초성(자음이 붙어 들어오는 `ㄳ`, `ㅄ` 포함), 입력 중인 글자, 헷갈리는 모음, 띄어쓰기 차이, 원제. `암살자(들)`처럼 괄호가 든 제목은 괄호 안의 글자를 빼고 쳐도, 넣고 쳐도 찾는다.
 - **온라인 검색.** 목록에 결과가 없거나 사용자가 더 찾기를 누를 때만 한다. 제목의 앞부분으로 찾는 검색과 영화만 찾는 검색을 동시에 보내고, 후보 40개의 연도·감독을 조회해 12개를 목록 결과 아래에 붙인다. 상세 정보를 5초 안에 받지 못하면 제목만 보여 준다.
-- **이미지.** Wikimedia Commons에서 저작자와 라이선스를 표시할 수 있는 파일만 쓴다(조회 2초까지). 공식 포스터가 아닐 수 있다. 이미지가 없으면 화면이 제목으로 정한 표지를 그린다.
+- **이미지.** 쓰지 않는다. 화면이 제목으로 정한 표지를 그린다. Commons 사진은 라이선스가 파일마다 다르고 배우의 초상권은 다루지 않아 2026-12-29에 뺐다.
 - **캐시.** 온라인 결과는 6시간, 최대 500개. 여러 요청 가운데 하나라도 실패해 무언가 빠진 결과는 30초만 둔다. 잠깐의 장애가 몇 시간 동안 남지 않게 하려는 것이다.
 
 목록은 `backend/scripts/build_film_index.py`로 새로 만든다. 잊어도 온라인 검색이 받쳐 주지만 새 영화는 첫 검색이 느리다.
@@ -185,9 +187,9 @@ CatalogItem = provider + provider_id + item_type + title + original_title + subt
 
 - 인증키가 필요 없는 Apple iTunes Search API를 쓴다. KR 스토어 검색은 주요 한국 가수에도 빈 결과를 주므로 US 스토어에서 찾고, 같은 곡 번호를 KR 스토어에서 조회해 한국어 제목과 가수 이름을 붙인다.
 - 반주·노래방·커버·연주 버전은 제목의 앞뒤 단어까지 보고 뺀다. 단어만 보면 `MR`이 Mr. Brightside를, `cover`가 Discovery를 지운다. 노래방은 노래 제목이기도 하므로 제목에 붙은 꼬리표(`(Karaoke Version)`, `노래방 버전`)나 가수 이름에 있을 때만 뺀다. 공급자 정보만으로 구분되지 않는 버전은 남을 수 있다.
-- 동명 가수를 구분할 수 있도록 가수 결과에 대표곡과 앨범 이미지를 붙인다.
+- 동명 가수를 구분할 수 있도록 가수 결과에 대표곡을 붙인다.
 - 결과는 1시간, 최대 500개를 캐시한다. 한국어 제목이나 대표곡을 받지 못한 결과는 영화와 같이 30초만 둔다. Apple은 제한을 알릴 때 기다릴 시간을 주지 않아 20초를 쉰다.
-- 앨범 이미지는 해당 Apple 콘텐츠 링크와 가까이 표시한다. 프로모션 이미지 이용 조건 때문에 서버에 저장하거나 공유 PNG에 합성하지 않는다. 미리듣기는 사용하지 않는다.
+- 앨범 이미지와 미리듣기는 쓰지 않는다. Apple은 스토어를 알리는 목적으로만 빌려주고 재미용 이용을 막는다.
 - 대안: MusicBrainz는 초당 1회 제한 때문에, Spotify는 2026년 Development Mode의 Premium·사용자·쿼터 제약 때문에 기본 공급자로 쓰지 않는다.
 
 ### 화면
@@ -196,7 +198,7 @@ CatalogItem = provider + provider_id + item_type + title + original_title + subt
 
 ```text
 영화: Browser → /api/catalog/movies/search?scope=index → 영화 목록
-      (목록에 없을 때) → scope=all → Wikidata + Wikipedia + Commons
+      (목록에 없을 때) → scope=all → Wikidata + Wikipedia
 음악: Browser → /api/catalog/music/search → Apple 카탈로그
 카드: Browser → /api/reports/{theme}/analyze → Claude 또는 규칙 카드
 추천: Browser → /api/reports/{theme}/recommendations → Claude 후보 → 카탈로그의 실제 작품 → Claude 선택과 이유

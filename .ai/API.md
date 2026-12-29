@@ -66,28 +66,23 @@ Query:
       "subtitle": null,
       "detail": "봉준호",
       "release_year": 2006,
-      "image_url": "https://upload.wikimedia.org/...",
+      "image_url": null,
       "external_url": "https://www.wikidata.org/wiki/Q488222",
-      "image_credit": {
-        "creator": "KIYOUNG KIM",
-        "license": "CC BY 2.0",
-        "source_url": "https://commons.wikimedia.org/wiki/File:...",
-        "license_url": "https://creativecommons.org/licenses/by/2.0"
-      }
+      "image_credit": null
     }
   ],
   "page": 1,
   "has_more": false,
   "attribution": {
     "provider": "wikidata",
-    "label": "Wikidata · Wikimedia Commons",
-    "notice": "영화 정보는 Wikidata(CC0)에서 가져와요. 이미지는 라이선스를 확인한 것만 보여드려요.",
+    "label": "Wikidata",
+    "notice": "영화 정보는 Wikidata(CC0)에서 가져와요. 표지는 직접 그린 그림이에요.",
     "url": "https://www.wikidata.org/"
   }
 }
 ```
 
-`provider`는 `wikidata | itunes`, `item_type`은 `movie | artist | track`이다. `original_title`은 `title`이 한국어 제목일 때의 원제다. `has_more`는 온라인에서 더 찾을 수 있다는 뜻이다. 초성, 한 글자, `ㅠㅠ`처럼 온라인에서 찾을 수 없는 말이면 `false`다. 영화 이미지는 출처·저작자·라이선스를 함께 표시할 수 있는 경우에만 제공한다. 음악 응답은 같은 형태를 사용하며 이미지·세부 정보가 없을 수 있다. 공급자 원시 응답은 노출하지 않는다.
+`provider`는 `wikidata | itunes`, `item_type`은 `movie | artist | track`이다. `original_title`은 `title`이 한국어 제목일 때의 원제다. `has_more`는 온라인에서 더 찾을 수 있다는 뜻이다. 초성, 한 글자, `ㅠㅠ`처럼 온라인에서 찾을 수 없는 말이면 `false`다. `image_url`과 `image_credit`은 2026-12-29부터 늘 `null`이다. 이용 권한 때문에 영화 사진과 앨범 아트를 가져오지 않고, 화면이 표지를 그린다. 음악 응답은 같은 형태를 사용하며 세부 정보가 없을 수 있다. 공급자 원시 응답은 노출하지 않는다.
 
 구현된 검색 오류:
 
@@ -203,10 +198,10 @@ Query:
       "origin": "korea",
       "genre": "드라마",
       "display_title": "추천 제목",
-      "image_url": "https://...",
+      "image_url": null,
       "external_url": "https://...",
-      "image_credit_label": "저작자 · 라이선스",
-      "image_credit_url": "https://..."
+      "image_credit_label": null,
+      "image_credit_url": null
     }
   ],
   "complete": true,
@@ -233,7 +228,7 @@ Server-Timing: claude;dur=2975;desc="547 tokens", catalog;dur=1;desc="10 of 10 f
 
 ### `POST /api/reports/{theme}/fan-line`
 
-분석과 동일한 요청 본문을 받아, 가장 좋아한다고 고른 작품이나 가수의 팬끼리 통하는 한 문장을 돌려준다. 프론트는 카드, 추천과 동시에 요청하고 도착하는 대로 캐릭터 아래에 채운다.
+분석과 동일한 요청 본문을 받아, 가장 좋아한다고 고른 작품이나 가수의 팬끼리 통하는 한 문장을 돌려준다. 프론트는 카드, 추천과 동시에 요청하고 도착하는 대로 캐릭터 아래에 채운다. **지금은 꺼 두었다.** `FAN_LINE_ENABLED=true`가 아니면 Claude를 부르지 않고 `about`과 `line`을 `null`로 답한다.
 
 ```json
 { "about": "헤어질 결심", "line": "사흘 늦은 택배를 받아 들고 굳이 마침내라고 하죠." }

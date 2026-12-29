@@ -565,6 +565,8 @@ cd ../backend
 | `ANTHROPIC_API_KEY` | `backend/.env` | Claude 키. 서버에만 두고 Git에 올리지 않습니다 |
 | `WIKIMEDIA_USER_AGENT` | `backend/.env` | 서비스 주소나 연락처를 넣으면 분당 한도가 10회에서 200회로 늘어납니다 |
 | `FRONTEND_ORIGINS` | `backend/.env` | API를 부를 수 있는 화면 주소 |
+| `AI_ENABLED`, `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD` | `backend/.env` | Claude 끄기와 비용 한도. 넘으면 규칙 카드로 답합니다 |
+| `VITE_POSTHOG_KEY` | `frontend/.env.local` | 이용 통계의 공개 키. 비워 두면 아무것도 보내지 않습니다 |
 | `VITE_API_BASE_URL` | `frontend/.env.local` | API 주소. 기본값은 `/api`이고 개발 중에는 Vite가 서버로 넘깁니다 |
 
 전체 목록은 [`backend/.env.example`](backend/.env.example)과 [`frontend/.env.example`](frontend/.env.example)에 있습니다. `VITE_`로 시작하는 값은 브라우저에 공개되므로 비밀키를 넣지 않습니다.
@@ -582,7 +584,7 @@ python scripts/subset_fonts.py
 
 ## 출처와 라이선스
 
-- 영화 정보: [Wikidata](https://www.wikidata.org/) (CC0). 이미지: [Wikimedia Commons](https://commons.wikimedia.org/)에서 라이선스를 확인할 수 있는 파일만 저작자와 함께 표시합니다.
-- 음악 정보와 앨범 이미지: Apple iTunes Search API. 앨범 이미지는 공유 카드에 넣지 않습니다.
+- 영화 정보: [Wikidata](https://www.wikidata.org/) (CC0). 포스터나 사진은 쓰지 않고, 제목으로 정한 표지를 직접 그립니다.
+- 음악 정보: Apple iTunes Search API. 앨범 이미지는 쓰지 않습니다.
 - 캐릭터와 아이콘: [OpenMoji](https://openmoji.org/) (CC BY-SA 4.0). All emojis designed by OpenMoji – the open-source emoji and icon project.
 - 글꼴: Black Han Sans, Pretendard, Archivo (SIL Open Font License 1.1). 필요한 글자만 남긴 파일과 라이선스 전문은 [`frontend/src/styles/fonts`](frontend/src/styles/fonts)에 있습니다.

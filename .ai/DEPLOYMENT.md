@@ -2,7 +2,7 @@
 
 마지막 갱신: 2026-12-28
 
-이 문서는 Taste Report를 공개 배포할 때 한 항목씩 확인하기 위한 체크리스트다. 현재 배포 목적은 수익화나 상시 운영이 아니라 전공과목 발표와 과제 검수용 링크 제공이다. 프론트와 백엔드 두 프로젝트가 모두 배포되어 있다. 직접 확인한 항목만 완료로 표시하고, Vercel 설정 화면에서만 볼 수 있는 항목은 비워 둔다.
+이 문서는 Taste Report를 공개 배포할 때 한 항목씩 확인하기 위한 체크리스트다. 현재 배포 목적은 비상업 공개 운영이다. 지금 배포할 때의 순서는 `docs/operations/launch-checklist.md`에 있다. 프론트와 백엔드 두 프로젝트가 모두 배포되어 있다. 직접 확인한 항목만 완료로 표시하고, Vercel 설정 화면에서만 볼 수 있는 항목은 비워 둔다.
 
 ## 1. 확정된 배포 방향
 
@@ -20,7 +20,7 @@
 Browser
   -> https://taste-report-web.vercel.app       정적 화면
   -> https://taste-report-api.vercel.app/api   화면이 직접 호출
-       -> Wikidata / Wikipedia / Wikimedia Commons / Apple / Claude
+       -> Wikidata / Wikipedia / Apple / Claude
 ```
 
 - 화면은 rewrite 없이 `VITE_API_BASE_URL`로 백엔드를 직접 부른다. 백엔드의 CORS 응답이 화면 주소를 허용하는 것을 확인했다.
@@ -132,6 +132,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] `API_PREFIX=/api`
 - [x] `ANTHROPIC_API_KEY` (2026-12-27에 새 키로 교체, 카드와 추천이 Claude로 나오는 것을 확인)
 - [ ] `ANTHROPIC_MODEL=claude-haiku-5-5`
+- [ ] `FAN_LINE_ENABLED`는 비워 두면 꺼진다.
 - [ ] `FAN_LINE_MODEL`은 비워 두면 `claude-sonnet-5-6`이다. 이 한 문장은 처음 묻는 작품마다 약 $0.007이 든다(2026-12-28에 비교 시험의 토큰 수로 계산).
 - [ ] `ANALYSIS_EFFORT=low`
 - [ ] `ANALYSIS_MAX_RETRIES=0`
@@ -161,6 +162,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] Framework Preset이 Vite인지 확인한다.
 - [ ] Build Command가 `pnpm build`, Output Directory가 `dist`인지 확인한다.
 - [x] rewrite를 쓰지 않으므로 `VITE_API_BASE_URL=https://<backend>/api`를 설정하고 CORS를 확인한다.
+- [ ] 이용 기록을 켤 때 `VITE_POSTHOG_KEY`를 넣는다. EU가 아닌 지역이면 `VITE_POSTHOG_HOST`도 넣고 `privacy.html`을 고친다.
 - [x] 새 버전 배포 뒤 HTML에 `og:image` 주소가 들어 있는지 확인한다. Vercel이 알려 주는 운영 주소를 쓰므로 `VITE_SITE_URL`은 비워 두어도 된다.
 - [x] 테마 선택부터 질문지, 검색, 분석, 추천, PNG 저장까지 Production URL에서 확인한다. (2026-12-28, 데스크톱 Chrome의 휴대폰·데스크톱 크기)
 
@@ -189,7 +191,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 
 ## 9. Vercel에서 옮기기
 
-> 2026-12-29에 상업 운영을 전제로 다시 비교했다. 최신 추천안과 순서는 `docs/operations/infrastructure.md`를 따른다.
+> 2026-12-29에 상업 운영을 전제로 다시 비교했다. 사업화를 보류해 옮기지 않기로 했다. 비교 결과는 `docs/operations/infrastructure.md`에 있다.
 
 Vercel을 떠나 무료이고 품질이 더 나은 곳에 계속 배포하기로 했다. 옮길 곳은 정하지 않았다. 아래는 2026-12-27에 확인한 내용이다.
 
