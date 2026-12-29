@@ -16,10 +16,11 @@
 
 ## 2. 배포
 
-- [ ] `launch-2027`을 `main`에 합치면 화면과 서버가 함께 배포된다
-- [ ] 운영 주소에서 영화와 음악의 카드, 추천을 한 번씩
+- [x] `launch-2027`을 `main`에 합쳐 화면과 서버를 배포(2026-12-29)
+- [x] 운영에서 음악은 화면으로 카드, 추천, 저장까지, 영화는 API로 검색과 카드를 확인
+- [ ] 운영에서 영화의 추천
 - [ ] PostHog의 Activity에 `visit`부터 `card_save`까지 들어오는지
-- [ ] 카드에 `taste-report-web.vercel.app`이 적히는지
+- [x] 카드에 `taste-report-web.vercel.app`이 적히는지
 
 문제가 생기면: Vercel → Deployments에서 바로 앞 배포를 Promote(되돌리기). AI만 끄려면 서버의 `AI_ENABLED=false`를 넣고 다시 배포.
 
