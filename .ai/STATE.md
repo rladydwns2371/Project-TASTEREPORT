@@ -9,7 +9,7 @@
 ## 현재 작업
 
 - 목표(2026-12-29에 바꿈): 비상업으로 공개 운영하며 실제 사용자와 릴스 경험을 얻는다. 수익은 덤이다. `docs/operations/2027-strategy.md`를 따른다.
-- 활성 작업: 출시. 코드는 `launch-2027` 브랜치에 있고 **배포하지 않았다**. 순서는 `docs/operations/launch-checklist.md`에 있다.
+- 활성 작업: 출시. 코드는 2026-12-29에 `main`에 합쳤다. PostHog 키와 Anthropic 월 한도, 실제 휴대폰 확인이 남았다. 순서는 `docs/operations/launch-checklist.md`에 있다.
 - 배포처: Vercel을 그대로 쓴다. 광고나 제휴를 붙이면 Hobby 약관에 맞지 않으므로 그때 옮긴다.
 - 다음: 배포, 실제 휴대폰과 인앱 브라우저 확인, 첫 릴스. 새 기능은 데이터가 말할 때만 만든다(`docs/operations/backlog.md`).
 
