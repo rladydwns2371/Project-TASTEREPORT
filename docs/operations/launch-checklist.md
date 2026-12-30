@@ -11,7 +11,7 @@
 - [ ] [사용자] Anthropic Console → Settings → Limits에서 월 한도(추천 $15)
 - [ ] [사용자] PostHog 가입, **EU** 지역. Settings → Project → General의 IP data capture configuration을 discard로. 개인정보 안내에 그렇게 적었으므로 꼭 한다
 - [ ] [사용자] Vercel 화면 프로젝트의 Production 환경 변수에 `VITE_POSTHOG_KEY`(`phc_`로 시작하는 공개 키)
-- [ ] [사용자] Vercel 서버 프로젝트에 `WIKIMEDIA_USER_AGENT=TasteReport/1.0 (https://taste-report-web.vercel.app)`
+- [x] [사용자] Vercel 서버 프로젝트에 `WIKIMEDIA_USER_AGENT=TasteReport/1.0 (https://tastereport.web.app)`
 - [ ] [사용자] `privacy.html`의 문의처(GitHub 이슈)가 괜찮은지 확인
 
 ## 2. 배포
@@ -20,7 +20,7 @@
 - [x] 운영에서 음악은 화면으로 카드, 추천, 저장까지, 영화는 API로 검색과 카드를 확인
 - [ ] 운영에서 영화의 추천
 - [ ] PostHog의 Activity에 `visit`부터 `card_save`까지 들어오는지
-- [x] 카드에 `taste-report-web.vercel.app`이 적히는지
+- [x] 카드에 `tastereport.web.app`이 적히는지
 
 문제가 생기면: Vercel → Deployments에서 바로 앞 배포를 Promote(되돌리기). AI만 끄려면 서버의 `AI_ENABLED=false`를 넣고 다시 배포.
 
@@ -37,7 +37,7 @@
 | Android 인스타그램 안 | | | | | |
 | Android 카카오톡 안 | | | | | |
 
-인스타그램 안에서 여는 방법: 자기 DM으로 `https://taste-report-web.vercel.app/?utm_source=test`를 보내고 누른다. **저장, 길게 누르기, 공유가 모두 안 되는 칸이 있으면** 릴스를 시작하기 전에 고친다.
+인스타그램 안에서 여는 방법: 자기 DM으로 `https://tastereport.web.app/?utm_source=test`를 보내고 누른다. **저장, 길게 누르기, 공유가 모두 안 되는 칸이 있으면** 릴스를 시작하기 전에 고친다.
 
 ## 4. 마케팅 시작
 

@@ -2,7 +2,7 @@
 
 마지막 갱신: 2026-12-28
 
-이 문서는 Taste Report를 공개 배포할 때 한 항목씩 확인하기 위한 체크리스트다. 현재 배포 목적은 비상업 공개 운영이다. 지금 배포할 때의 순서는 `docs/operations/launch-checklist.md`에 있다. 프론트와 백엔드 두 프로젝트가 모두 배포되어 있다. 직접 확인한 항목만 완료로 표시하고, Vercel 설정 화면에서만 볼 수 있는 항목은 비워 둔다.
+이 문서는 Taste Report를 공개 배포할 때 한 항목씩 확인하기 위한 체크리스트다. 현재 배포 목적은 비상업 공개 운영이다. 지금 배포할 때의 순서는 `docs/operations/launch-checklist.md`에 있다. 화면은 Firebase, 서버는 Vercel에 배포되어 있다. 직접 확인한 항목만 완료로 표시하고, Vercel 설정 화면에서만 볼 수 있는 항목은 비워 둔다.
 
 ## 1. 확정된 배포 방향
 
@@ -18,13 +18,13 @@
 
 ```text
 Browser
-  -> https://taste-report-web.vercel.app       정적 화면
+  -> https://tastereport.web.app               정적 화면(Firebase Hosting, 공식 주소)
   -> https://taste-report-api.vercel.app/api   화면이 직접 호출
        -> Wikidata / Wikipedia / Apple / Claude
 ```
 
 - 화면은 rewrite 없이 `VITE_API_BASE_URL`로 백엔드를 직접 부른다. 백엔드의 CORS 응답이 화면 주소를 허용하는 것을 확인했다.
-- `main`에 합치면 두 프로젝트가 운영 환경에 배포된다. GitHub 커밋 상태의 `Vercel – taste-report-api`와 `Vercel – taste-report-web`에서 결과를 본다.
+- `main`에 합치면 Vercel의 서버가 운영 환경에 배포된다. Firebase의 화면은 6-1번처럼 따로 배포한다. GitHub 커밋 상태의 `Vercel – taste-report-api`에서 결과를 본다.
 - 다른 브랜치를 push하면 미리보기 배포가 생긴다. 미리보기는 Vercel에 로그인해야 열리고, 운영 API가 미리보기 주소를 허용하지 않아 검색과 분석은 연결되지 않는다. 화면을 보는 용도로만 쓴다.
 
 ## 2. 콜드 스타트 조사 결과
@@ -155,7 +155,9 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 
 `ANTHROPIC_API_KEY`는 백엔드 프로젝트에만 둔다. `VITE_` 변수에는 비밀값을 넣지 않는다.
 
-## 6. 프론트엔드 Vercel 프로젝트
+## 6. 프론트엔드 Vercel 프로젝트(2026-12-30에 지움)
+
+화면은 6-1번의 Firebase로 옮겼다. 아래는 지난 기록이다.
 
 - [x] 동일 저장소를 두 번째 Vercel 프로젝트로 가져온다.
 - [x] Root Directory를 `frontend`로 설정한다.
@@ -165,6 +167,21 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] 이용 기록을 켤 때 `VITE_POSTHOG_KEY`를 넣는다. EU가 아닌 지역이면 `VITE_POSTHOG_HOST`도 넣고 `privacy.html`을 고친다.
 - [x] 새 버전 배포 뒤 HTML에 `og:image` 주소가 들어 있는지 확인한다. Vercel이 알려 주는 운영 주소를 쓰므로 `VITE_SITE_URL`은 비워 두어도 된다.
 - [x] 테마 선택부터 질문지, 검색, 분석, 추천, PNG 저장까지 Production URL에서 확인한다. (2026-12-28, 데스크톱 Chrome의 휴대폰·데스크톱 크기)
+
+## 6-1. Firebase Hosting의 화면
+
+프로젝트 `tastereport-ce41d` 안의 사이트 `tastereport`다. 공개 설정은 `frontend/.env.firebase`, 배포 설정은 `frontend/firebase.json`에 있다.
+
+```powershell
+cd frontend
+pnpm build:firebase
+npx firebase-tools deploy --only hosting
+```
+
+- [x] 백엔드의 `FRONTEND_ORIGINS`에 `https://tastereport.web.app`을 넣고 다시 배포했다(2026-12-30).
+- [x] 새 주소에서 영화와 음악의 분석, 추천, 카드 저장을 확인했다(2026-12-30, 휴대폰 크기의 Chrome).
+- [ ] 이용 기록을 켤 때 `VITE_POSTHOG_KEY`를 `.env.firebase`에도 넣는다.
+- 무료(Spark) 전송량은 [월 10GB](https://firebase.google.com/docs/hosting/usage-quotas-pricing)이고, 넘으면 다음 달까지 화면이 꺼진다. 첫 방문이 약 264KB라 월 약 3만 8천 명분이다.
 
 ## 7. 비용·보안·운영 주의점
 
@@ -191,7 +208,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 
 ## 9. Vercel에서 옮기기
 
-> 2026-12-29에 상업 운영을 전제로 다시 비교했다. 사업화를 보류해 옮기지 않기로 했다. 비교 결과는 `docs/operations/infrastructure.md`에 있다.
+> 2026-12-29에 상업 운영을 전제로 다시 비교했다. 사업화를 보류해 서버는 옮기지 않기로 했다. 화면은 주소 때문에 2026-12-30에 Firebase로 옮겼다(6-1번). 비교 결과는 `docs/operations/infrastructure.md`에 있다.
 
 Vercel을 떠나 무료이고 품질이 더 나은 곳에 계속 배포하기로 했다. 옮길 곳은 정하지 않았다. 아래는 2026-12-27에 확인한 내용이다.
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://taste-report-web.vercel.app">
+  <a href="https://tastereport.web.app">
     <img src="frontend/public/og.png" width="100%" alt="오늘은 어떤 취향을 꺼내볼까요? 영화 취향 카드와 음악 취향 카드 예시">
   </a>
 </p>
@@ -8,7 +8,7 @@
 
 좋아하는 영화와 노래에 답하면, AI가 그 답을 근거로 **취향 캐릭터와 성적표**를 만들어 주는 서비스입니다.
 
-**[서비스 열기](https://taste-report-web.vercel.app)** · [API 문서](https://taste-report-api.vercel.app/docs)
+**[서비스 열기](https://tastereport.web.app)** · [API 문서](https://taste-report-api.vercel.app/docs)
 
 <table>
   <tr><th align="left" nowrap>하는 일</th><td>영화 질문 11개 또는 음악 질문 10개 → 취향 캐릭터, 성적표, 추천작, 9:16 공유 카드</td></tr>
