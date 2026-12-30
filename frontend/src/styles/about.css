@@ -1,0 +1,272 @@
+/* For about.html, which is plain HTML so that it can be read without a script. It looks like the
+   home page and takes every value from tokens.css. The bar follows shared/ui/TopBar.module.css.
+   The global styles are imported here, not linked in the page. Vite would otherwise share them with
+   the app as a file that loads after the styles of the components. */
+@import './fonts.css';
+@import './tokens.css';
+@import './base.css';
+
+html {
+  scroll-padding-bottom: 0;
+}
+
+.bar {
+  --focus: var(--on-brand);
+
+  display: flex;
+  height: calc(var(--bar-height) + env(safe-area-inset-top));
+  align-items: center;
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+  background: var(--brand);
+}
+
+.logo {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--on-brand);
+  font-family: var(--font-figures);
+  font-size: 1.95rem;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+main,
+footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+h1 {
+  padding-top: clamp(20px, 5vh, 56px);
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 1.5rem + 3vw, 3.9rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+h1 span {
+  display: inline-block;
+}
+
+.lead {
+  margin-top: 12px;
+  color: var(--ink-soft);
+}
+
+/* One link for each edition, in its colour, as on the home page */
+.start {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.start a {
+  display: flex;
+  min-height: 72px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 16px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.start b {
+  font-size: 1.08rem;
+}
+
+.start .movie {
+  background: var(--movie);
+  color: var(--on-movie);
+}
+
+.start .music {
+  background: var(--music);
+  color: var(--on-music);
+}
+
+section {
+  margin-top: 52px;
+  padding-top: 18px;
+  border-top: 3px solid var(--ink);
+}
+
+h2 {
+  font-size: clamp(1.45rem, 1.3rem + 0.8vw, 1.9rem);
+  line-height: 1.25;
+}
+
+section.movie h2,
+section.music h2 {
+  display: inline-block;
+  padding: 3px 12px;
+}
+
+section.movie h2 {
+  background: var(--movie);
+  color: var(--on-movie);
+}
+
+section.music h2 {
+  background: var(--music);
+  color: var(--on-music);
+}
+
+h3 {
+  margin-top: 26px;
+  font-size: 1.1rem;
+}
+
+section p,
+section ul {
+  margin-top: 10px;
+}
+
+h3 + p {
+  margin-top: 4px;
+}
+
+section li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cards {
+  display: flex;
+  justify-content: center;
+  gap: clamp(12px, 3vw, 28px);
+  margin-top: 22px;
+}
+
+.cards a {
+  width: min(50%, 268px);
+}
+
+.cards img {
+  width: 100%;
+  height: auto;
+  background: var(--line);
+}
+
+.note {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.reading {
+  margin: 16px 0;
+  background: var(--surface);
+}
+
+.reading div {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reading dt {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.reading .found {
+  border: 0;
+  background: var(--movie);
+}
+
+.reading .found dt {
+  color: inherit;
+}
+
+.reading .found dd {
+  font-weight: 700;
+}
+
+table {
+  width: 100%;
+  margin-top: 14px;
+  background: var(--surface);
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+}
+
+th {
+  padding: 12px 0 0;
+  font-family: var(--font-figures);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+td {
+  padding: 6px 0 12px;
+  font-size: 0.9rem;
+  letter-spacing: -0.03em;
+}
+
+.axes {
+  margin-top: 10px;
+}
+
+.axes dt {
+  padding-top: 10px;
+  font-weight: 700;
+}
+
+.axes dd {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.axes i {
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+footer {
+  margin-top: 52px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+footer a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+@media (min-width: 1080px) {
+  .bar {
+    --focus: var(--music);
+
+    background: none;
+  }
+
+  .logo {
+    position: fixed;
+    width: var(--spine);
+    padding: 28px 0;
+    background: var(--brand);
+    font-size: 2.9rem;
+    inset: 0 auto 0 0;
+    writing-mode: vertical-rl;
+  }
+
+  .logo:focus-visible {
+    outline-color: var(--on-brand);
+    outline-offset: -6px;
+  }
+
+  h1 {
+    padding-top: 0;
+  }
+}
