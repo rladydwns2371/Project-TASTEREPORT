@@ -39,6 +39,18 @@ test('home and questions', async ({ page }) => {
   await expectNoViolations(page)
 })
 
+test('the page about the results', async ({ page }) => {
+  await fakeApi(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: '소개와 결과 읽는 법' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('내 취향 성적표, 이렇게 읽어요')
+  await expectNoViolations(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await page.getByRole('link', { name: '영화 취향 보기' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('좋아하는 영화 장르')
+})
+
 test('review, analysis and report', async ({ page }) => {
   await fakeApi(page, { delay: 2500 })
   await openWith(page, 'movie', MOVIE_ANSWERS, 'review')

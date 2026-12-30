@@ -76,7 +76,8 @@ export function HomeScreen() {
           <a href="https://openmoji.org/">OpenMoji</a> (CC BY-SA 4.0)
         </p>
         <p>
-          <a href="/privacy.html">개인정보와 이용 기록</a> · <a href={fontLicense}>글꼴 라이선스</a>
+          <a href="/about.html">소개와 결과 읽는 법</a> · <a href="/privacy.html">개인정보와 이용 기록</a> ·{' '}
+          <a href={fontLicense}>글꼴 라이선스</a>
         </p>
       </footer>
     </div>

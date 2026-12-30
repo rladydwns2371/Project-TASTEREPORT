@@ -2,6 +2,11 @@
 
 완료된 의미 있는 작업을 최신순으로 기록한다. 계획과 미완료 항목은 `.ai/STATE.md`에 둔다.
 
+## 2026-12-30 — 소개와 결과 읽는 법 페이지
+
+- 광고 심사를 준비하며 `frontend/public/about.html`, `robots.txt`, `sitemap.xml`을 만들고 홈 아래에 연결했다. 광고는 아직 신청하지 않았다.
+- 점수, 등급, 축의 설명은 `backend/app/prompts`와 `grade_for`의 규칙을 따른다. 규칙을 바꾸면 이 페이지도 고친다.
+
 ## 2026-12-30 — 화면을 Firebase Hosting으로 옮기기
 
 - 주소에서 `vercel`을 빼려고 화면을 `https://tastereport.web.app`에 배포했다. 서버는 Vercel에 남기고, 예전 화면 프로젝트 `taste-report-web`은 지웠다.
