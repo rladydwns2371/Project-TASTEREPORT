@@ -24,7 +24,7 @@ Browser
 ```
 
 - 화면은 rewrite 없이 `VITE_API_BASE_URL`로 백엔드를 직접 부른다. 백엔드의 CORS 응답이 화면 주소를 허용하는 것을 확인했다.
-- `main`에 합치면 Vercel의 서버가 운영 환경에 배포된다. Firebase의 화면은 6-1번처럼 따로 배포한다. GitHub 커밋 상태의 `Vercel – taste-report-api`에서 결과를 본다.
+- `main`에 합치면 Vercel의 서버가 운영 환경에 배포된다. `frontend/`가 바뀌었으면 GitHub Actions가 화면을 검사한 뒤 Firebase에 배포한다(6-1번). GitHub 커밋 상태의 `Vercel – taste-report-api`에서 결과를 본다.
 - 다른 브랜치를 push하면 미리보기 배포가 생긴다. 미리보기는 Vercel에 로그인해야 열리고, 운영 API가 미리보기 주소를 허용하지 않아 검색과 분석은 연결되지 않는다. 화면을 보는 용도로만 쓴다.
 
 ## 2. 콜드 스타트 조사 결과
@@ -171,6 +171,8 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 ## 6-1. Firebase Hosting의 화면
 
 프로젝트 `tastereport-ce41d` 안의 사이트 `tastereport`다. 공개 설정은 `frontend/.env.firebase`, 배포 설정은 `frontend/firebase.json`에 있다.
+
+`.github/workflows/frontend.yml`이 PR에서는 테스트와 빌드만 하고, `main`에서는 통과한 화면을 배포한다. 배포 키는 GitHub Secret `FIREBASE_SERVICE_ACCOUNT_TASTEREPORT_CE41D`에만 둔다. 아래는 Actions를 쓸 수 없을 때 직접 배포하는 방법이다.
 
 ```powershell
 cd frontend
