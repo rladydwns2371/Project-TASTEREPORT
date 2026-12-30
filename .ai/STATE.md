@@ -10,7 +10,7 @@
 
 - 목표(2026-12-29에 바꿈): 비상업으로 공개 운영하며 실제 사용자와 릴스 경험을 얻는다. 수익은 덤이다. `docs/operations/2027-strategy.md`를 따른다.
 - 활성 작업: 출시. 코드는 2026-12-29에 `main`에 합쳤다. PostHog 키와 Anthropic 월 한도, 실제 휴대폰 확인이 남았다. 순서는 `docs/operations/launch-checklist.md`에 있다.
-- 배포처: Vercel을 그대로 쓴다. 광고나 제휴를 붙이면 Hobby 약관에 맞지 않으므로 그때 옮긴다.
+- 배포처: 화면은 Firebase Hosting(`tastereport.web.app`), 서버는 Vercel이다(2026-12-30). 화면은 아직 자동으로 배포되지 않는다. 방법은 `.ai/DEPLOYMENT.md` 6-1번에 있다. 광고나 제휴를 붙이면 Hobby 약관에 맞지 않으므로 그때 옮긴다.
 - 다음: 배포, 실제 휴대폰과 인앱 브라우저 확인, 첫 릴스. 새 기능은 데이터가 말할 때만 만든다(`docs/operations/backlog.md`).
 
 ## 구현된 것
@@ -67,7 +67,7 @@
 - AI 분석은 질문별 의미를 보존한 구조화 입력과 구조화 출력을 사용한다.
 - 제품 해석 규칙은 `.ai/PRODUCT.md`를 기준으로 한다.
 - 비상업으로 공개 운영한다.
-- 지금은 Vercel에서 프론트 정적 배포와 백엔드 FastAPI Function을 별도 프로젝트로 운영한다.
+- 화면은 Firebase Hosting, 백엔드 FastAPI Function은 Vercel에서 운영한다. 발표 자료의 QR 때문에 Vercel의 예전 화면 주소도 남겨 둔다.
 - 콜드 스타트는 추정으로 통과 처리하지 않고 Production의 시간을 측정한다.
 
 2026-12-27에 바꾸거나 더한 결정:
