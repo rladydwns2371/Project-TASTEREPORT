@@ -10,6 +10,7 @@ import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
+from ipaddress import IPv6Address, ip_address
 from typing import Literal
 
 from starlette.requests import Request
@@ -33,6 +34,7 @@ SHARES: dict[Step, float] = {"fan_line": 0.5, "recommendations": 0.85, "card": 1
 
 KOREA = timezone(timedelta(hours=9))
 HOUR_SECONDS = 3600.0
+DAY_SECONDS = 24 * HOUR_SECONDS
 MAX_VISITORS = 20_000
 
 
@@ -70,7 +72,9 @@ class AiGuard:
         ):
             self._warn(step)
             raise AnalysisRateLimitError("AI budget is used up")
-        if visitor and not self._count_visit(visitor, settings.ai_hourly_requests_per_ip):
+        if visitor and not self._count_visit(
+            visitor, settings.ai_hourly_requests_per_ip, settings.ai_daily_requests_per_ip
+        ):
             raise AnalysisRateLimitError("too many AI requests from one address")
 
     def reserve(self, settings: Settings, model: str, prompt: str, max_tokens: int) -> float:
@@ -114,21 +118,36 @@ class AiGuard:
                 self.spent_this_month,
             )
 
-    def _count_visit(self, visitor: str, limit: int) -> bool:
+    def _count_visit(self, visitor: str, hourly: int, daily: int) -> bool:
         now = self._clock()
         visits = self._visits.setdefault(visitor, deque())
         self._visits.move_to_end(visitor)
         while len(self._visits) > MAX_VISITORS:
             self._visits.popitem(last=False)
-        while visits and visits[0] <= now - HOUR_SECONDS:
+        while visits and visits[0] <= now - DAY_SECONDS:
             visits.popleft()
-        if len(visits) >= limit:
+        in_the_last_hour = sum(visit > now - HOUR_SECONDS for visit in visits)
+        if in_the_last_hour >= hourly or len(visits) >= daily:
             return False
         visits.append(now)
         return True
 
 
 guard = AiGuard()
+
+
+def one_household(address: str) -> str:
+    """A home or a phone gets a whole /64 of IPv6 addresses and can use a new one for every request,
+    so the network counts as one visitor. Anything else stays as it is."""
+    try:
+        parsed = ip_address(address)
+    except ValueError:
+        return address
+    if not isinstance(parsed, IPv6Address):
+        return address
+    if parsed.ipv4_mapped:
+        return str(parsed.ipv4_mapped)
+    return f"{IPv6Address(int(parsed) >> 64 << 64)}/64"
 
 
 def visitor_address(request: Request) -> str | None:
@@ -144,5 +163,5 @@ def visitor_address(request: Request) -> str | None:
         if part.strip()
     ]
     if hops > 0 and len(forwarded) >= hops:
-        return forwarded[-hops]
-    return request.client.host if request.client else None
+        return one_household(forwarded[-hops])
+    return one_household(request.client.host) if request.client else None

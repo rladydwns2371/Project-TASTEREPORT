@@ -13,8 +13,9 @@ class Settings(BaseSettings):
     frontend_origins: str = "http://localhost:5173"
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-haiku-5-5"
-    # Off, because this one sentence costs three times as much as the card and recommendations.
-    fan_line_enabled: bool = False
+    # This one sentence costs three times as much as the card and recommendations together. It is the
+    # first to stop when half of a budget is gone, see SHARES in app/core/ai_guard.py.
+    fan_line_enabled: bool = True
     # Haiku wrote lines that fit any fan. This one short request is worth the better model.
     fan_line_model: str = "claude-sonnet-5-6"
     analysis_effort: str = "low"
@@ -24,7 +25,9 @@ class Settings(BaseSettings):
     ai_daily_budget_usd: float = 1.0
     ai_monthly_budget_usd: float = 10.0
     # One quiz makes three requests. Phones of one carrier, or a school, can share an address.
-    ai_hourly_requests_per_ip: int = 90
+    ai_hourly_requests_per_ip: int = 60
+    # About 66 quizzes. Without a limit for the day, one address could use up the budget of everyone.
+    ai_daily_requests_per_ip: int = 200
     # Proxies in front of the server that add to X-Forwarded-For. Vercel and Cloud Run are one.
     trusted_proxy_hops: int = 1
     wikimedia_user_agent: str = "TasteReport/0.1 (local-development)"

@@ -81,6 +81,37 @@ def test_an_address_gets_its_requests_back_after_an_hour(settings: Settings) -> 
     own.admit(settings, "card", "1.1.1.1")
 
 
+def test_an_address_also_has_a_limit_for_the_day(settings: Settings) -> None:
+    seconds = 0.0
+    own = AiGuard(clock=lambda: seconds)
+    settings = limited(settings, ai_hourly_requests_per_ip=2, ai_daily_requests_per_ip=3)
+    for hour in (0, 0, 1):
+        seconds = hour * 3600.0
+        own.admit(settings, "card", "1.1.1.1")
+    seconds = 5 * 3600.0
+    with pytest.raises(AnalysisRateLimitError):
+        own.admit(settings, "card", "1.1.1.1")
+    own.admit(settings, "card", "2.2.2.2")
+    seconds = 24 * 3600.0
+    own.admit(settings, "card", "1.1.1.1")
+
+
+def test_answers_stuffed_with_text_never_reach_claude(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent = stand_in_for_claude(monkeypatch, answer_with("{}"))
+    app.dependency_overrides[get_settings] = lambda: settings
+    answers = [answer | {"options": ["가" * 100] * 20} for answer in movie_answers()]
+    try:
+        reply = TestClient(app).post(
+            "/api/reports/movie/analyze", json={"theme": "movie", "answers": answers}
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert reply.status_code == 422
+    assert sent == []
+
+
 def test_the_list_of_addresses_does_not_grow_forever(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -174,6 +205,12 @@ def request_from(forwarded: str | None) -> Request:
         (None, "10.0.0.1"),
         ("203.0.113.7", "203.0.113.7"),
         ("1.2.3.4, 203.0.113.7", "203.0.113.7"),  # the left entry came from the visitor
+        # One connection can use any address of its /64.
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("unknown", "unknown"),
     ],
 )
 def test_the_address_is_the_one_the_proxy_saw(forwarded: str | None, address: str) -> None:

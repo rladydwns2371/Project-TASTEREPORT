@@ -88,13 +88,13 @@ backend/
 | `FRONTEND_ORIGINS` | CORS 허용 출처, 쉼표 구분 |
 | `ANTHROPIC_API_KEY` | Claude API 키. `backend/.env`에만 저장하고 Git에 포함하지 않음 |
 | `ANTHROPIC_MODEL` | 분석 모델, 기본값 `claude-haiku-5-5` |
-| `FAN_LINE_ENABLED` | "팬끼리는 알죠"를 켤지. 완료 비용의 76%를 차지해 기본 `false` |
+| `FAN_LINE_ENABLED` | "팬끼리는 알죠"를 켤지. 완료 비용의 76%를 차지한다. 기본 `true` |
 | `FAN_LINE_MODEL` | 팬끼리 통하는 한 문장에만 쓰는 모델, 기본값 `claude-sonnet-5-6` |
 | `ANALYSIS_EFFORT` | 추론 강도, MVP 기본값 `low` |
 | `ANALYSIS_MAX_RETRIES` | 카드 지연을 막기 위한 SDK 재시도 횟수, 기본 0회 |
 | `AI_ENABLED` | `false`면 Claude를 부르지 않고 규칙 카드로 답한다. 기본 `true` |
 | `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD` | Claude 비용 한도, 기본 $1과 $10. 한국 시간으로 날과 달을 센다. 서버마다 따로 세고 다시 켜면 0부터 센다(`core/ai_guard.py`) |
-| `AI_HOURLY_REQUESTS_PER_IP` | 주소 하나의 시간당 AI 요청 수, 기본 90(테스트 30번) |
+| `AI_HOURLY_REQUESTS_PER_IP`, `AI_DAILY_REQUESTS_PER_IP` | 주소 하나의 1시간·24시간 AI 요청 수, 기본 60과 200(테스트 20번과 약 66번). IPv6는 /64를 한 주소로 센다 |
 | `TRUSTED_PROXY_HOPS` | `X-Forwarded-For`를 덧붙이는 앞단 프록시 수, 기본 1 |
 | `WIKIMEDIA_USER_AGENT` | Wikimedia 요청 식별자. 서비스 URL이나 연락처가 있으면 분당 200회, 없으면 분당 10회까지 허용된다. 없으면 서버가 시작할 때 경고를 남긴다 |
 | `CATALOG_TIMEOUT_SECONDS` | 외부 카탈로그 요청 타임아웃, 기본 8초 |

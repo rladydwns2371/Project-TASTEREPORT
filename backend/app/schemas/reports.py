@@ -29,6 +29,10 @@ MUSIC_ROLES = {
     "music_additional_favorites": "additional_positive_preference",
 }
 
+# All the text of one request together. A long set of real answers has a few thousand characters. The
+# limits of the single fields add up to about 70,000, and Claude charges for every one of them.
+MAX_ANSWER_CHARACTERS = 8000
+
 
 class AnswerContent(BaseModel):
     # `manual` is a title the user typed because the catalog was down or did not have it.
@@ -39,6 +43,12 @@ class AnswerContent(BaseModel):
     subtitle: str | None = Field(default=None, max_length=200)
     detail: str | None = Field(default=None, max_length=300)
     release_year: int | None = Field(default=None, ge=1800, le=2200)
+
+    @property
+    def characters(self) -> int:
+        return sum(
+            len(text or "") for text in (self.provider_id, self.title, self.subtitle, self.detail)
+        )
 
 
 class ReportAnswer(BaseModel):
@@ -57,6 +67,14 @@ class ReportAnswer(BaseModel):
         """A reason for skipping counts: not listening to music while studying is an answer."""
         return bool(self.options or self.contents or self.user_text or self.skip_reason)
 
+    @property
+    def characters(self) -> int:
+        return (
+            sum(map(len, self.options))
+            + sum(content.characters for content in self.contents)
+            + len(self.user_text or "")
+        )
+
 
 class AnalyzeRequest(BaseModel):
     theme: Literal["movie", "music"]
@@ -74,6 +92,8 @@ class AnalyzeRequest(BaseModel):
                 raise ValueError(f"invalid question role: {answer.question_id}")
         if set(expected) != seen:
             raise ValueError("all theme questions must be included")
+        if sum(answer.characters for answer in self.answers) > MAX_ANSWER_CHARACTERS:
+            raise ValueError("answers are too long")
         return self
 
 
