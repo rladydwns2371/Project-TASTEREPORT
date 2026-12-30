@@ -228,7 +228,7 @@ Server-Timing: claude;dur=2975;desc="547 tokens", catalog;dur=1;desc="10 of 10 f
 
 ### `POST /api/reports/{theme}/fan-line`
 
-분석과 동일한 요청 본문을 받아, 가장 좋아한다고 고른 작품이나 가수의 팬끼리 통하는 한 문장을 돌려준다. 프론트는 카드, 추천과 동시에 요청하고 도착하는 대로 캐릭터 아래에 채운다. **지금은 꺼 두었다.** `FAN_LINE_ENABLED=true`가 아니면 Claude를 부르지 않고 `about`과 `line`을 `null`로 답한다.
+분석과 동일한 요청 본문을 받아, 가장 좋아한다고 고른 작품이나 가수의 팬끼리 통하는 한 문장을 돌려준다. 프론트는 카드, 추천과 동시에 요청하고 도착하는 대로 캐릭터 아래에 채운다. 기본으로 켜져 있다. `FAN_LINE_ENABLED=false`면 Claude를 부르지 않고 `about`과 `line`을 `null`로 답한다.
 
 ```json
 { "about": "헤어질 결심", "line": "사흘 늦은 택배를 받아 들고 굳이 마침내라고 하죠." }

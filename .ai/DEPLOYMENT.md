@@ -132,7 +132,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] `API_PREFIX=/api`
 - [x] `ANTHROPIC_API_KEY` (2026-12-27에 새 키로 교체, 카드와 추천이 Claude로 나오는 것을 확인)
 - [ ] `ANTHROPIC_MODEL=claude-haiku-5-5`
-- [ ] `FAN_LINE_ENABLED`는 비워 두면 꺼진다.
+- [ ] `FAN_LINE_ENABLED`는 비워 두면 켜진다. 끄려면 `false`를 넣는다.
 - [ ] `FAN_LINE_MODEL`은 비워 두면 `claude-sonnet-5-6`이다. 이 한 문장은 처음 묻는 작품마다 약 $0.007이 든다(2026-12-28에 비교 시험의 토큰 수로 계산).
 - [ ] `ANALYSIS_EFFORT=low`
 - [ ] `ANALYSIS_MAX_RETRIES=0`
