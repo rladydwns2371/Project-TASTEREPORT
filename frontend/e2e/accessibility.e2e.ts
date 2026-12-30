@@ -47,8 +47,22 @@ test('the page about the results', async ({ page }) => {
   await expectNoViolations(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
+  // The pictures come from their own files, which nothing else would miss.
+  for (const card of await page.locator('.cards img').all()) {
+    await expect(card).toHaveJSProperty('naturalWidth', 720)
+  }
+
   await page.getByRole('link', { name: '영화 취향 보기' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('좋아하는 영화 장르')
+})
+
+test('the page about the results needs no script', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  const response = await page.goto('/about.html')
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: '음악 취향 나이' })).toBeVisible()
+  await context.close()
 })
 
 test('review, analysis and report', async ({ page }) => {

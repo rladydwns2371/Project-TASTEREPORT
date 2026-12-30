@@ -168,7 +168,8 @@ function Disclaimer({ report, hasFanLine }: { report: Report; hasFanLine: boolea
         {report.theme === 'movie'
           ? '성격이나 능력을 진단하지 않아요. 점수는 취향의 색이 얼마나 뚜렷한지를 재미로 매긴 숫자예요.'
           : '실제 나이나 성별, 성격을 판정하지 않아요. 희소성은 사용자 통계가 아니라 재미용 추정이에요.'}
-        {hasFanLine ? ' 팬끼리 통하는 이야기는 조사한 결과가 아니라 AI가 쓴 농담이에요.' : null}
+        {hasFanLine ? ' 팬끼리 통하는 이야기는 조사한 결과가 아니라 AI가 쓴 농담이에요.' : null}{' '}
+        <a href="/about.html">결과 읽는 법</a>
       </p>
       <p>
         {report.fallbackReason ? '이 카드는 AI 없이 만들었어요. ' : '이 카드는 생성형 AI가 답변을 읽고 만들었어요. '}

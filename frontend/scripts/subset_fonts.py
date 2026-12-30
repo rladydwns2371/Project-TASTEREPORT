@@ -60,6 +60,7 @@ def used_letters() -> list[int]:
     sources = [
         *(path for path in (FRONTEND / "src").rglob("*.ts*") if ".test." not in path.name),
         FRONTEND / "index.html",
+        FRONTEND / "about.html",
         FRONTEND.parent / "backend" / "app" / "services" / "fallback_report.py",
     ]
     letters = {letter for path in sources for letter in path.read_text(encoding="utf-8")}

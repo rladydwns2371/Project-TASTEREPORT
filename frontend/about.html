@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#181a20" />
+    <title>소개와 결과 읽는 법 · Taste Report</title>
+    <meta
+      name="description"
+      content="영화·음악 취향 성적표의 점수와 등급, 다섯 축, 음악 취향 나이가 무슨 뜻인지, AI가 답변을 어떻게 읽는지 알려드려요."
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Taste Report" />
+    <meta property="og:title" content="내 취향 성적표, 이렇게 읽어요" />
+    <meta property="og:description" content="점수와 다섯 축, 음악 취향 나이의 뜻과 AI가 답변을 읽는 방법" />
+    <meta property="og:locale" content="ko_KR" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/styles/about.css" />
+  </head>
+  <body>
+    <header class="bar"><a class="logo" href="/" aria-label="Taste Report 홈">TASTE REPORT</a></header>
+    <main>
+      <h1>내 취향 성적표, <span>이렇게 읽어요</span></h1>
+      <p class="lead">
+        좋아하는 영화와 음악을 물어보고, 그 답으로 취향 캐릭터와 성적표를 만들어 드리는 재미용 서비스예요. 회원가입 없이
+        무료로 할 수 있어요.
+      </p>
+      <nav class="start" aria-label="테스트 시작">
+        <a class="movie" href="/#/movie/question/1"><b>영화 취향 보기</b> 질문 11개</a>
+        <a class="music" href="/#/music/question/1"><b>음악 취향 보기</b> 질문 10개</a>
+      </nav>
+
+      <section>
+        <h2>정해진 유형에 넣지 않아요</h2>
+        <p>
+          보기마다 점수를 매겨 몇 가지 유형으로 나누는 테스트가 아니에요. 직접 고른 작품과 적어 주신 말을 읽고 별명과 글을
+          새로 써요. 캐릭터 그림만 여섯 가지 가운데 어울리는 것으로 골라요.
+        </p>
+        <div class="cards">
+          <a href="/samples/movie.webp">
+            <img
+              src="/samples/movie.webp"
+              width="720"
+              height="1280"
+              alt="영화 카드 예시. 엔딩 크레딧 끝까지 앉은 외계인, 취향 점수 87점, A+ 등급"
+            />
+          </a>
+          <a href="/samples/music.webp">
+            <img
+              src="/samples/music.webp"
+              width="720"
+              height="1280"
+              alt="음악 카드 예시. 새벽 두 시의 가사 수집가, 음악 취향 나이 27세, 희소성 상위 12%"
+            />
+          </a>
+        </div>
+        <p class="note">설명하려고 직접 쓴 예시예요. 실제 사용자의 결과가 아니에요. 누르면 크게 볼 수 있어요.</p>
+      </section>
+
+      <section>
+        <h2>답과 답 사이를 읽어요</h2>
+        <p>무엇을 골랐는지는 본인이 이미 아니까, 나란히 놓았을 때 보이는 것을 찾아요. 예를 들면 이런 식이에요.</p>
+        <dl class="reading">
+          <div>
+            <dt>인생 영화</dt>
+            <dd>인터스텔라. “블랙홀보다 아빠와 딸이 먼저 떠올라요”</dd>
+          </div>
+          <div>
+            <dt>장르 밖 의외작</dt>
+            <dd>리틀 포레스트</dd>
+          </div>
+          <div class="found">
+            <dt>찾은 것</dt>
+            <dd>우주와 시골, 크기는 정반대인데 둘 다 한 사람 곁에 오래 머무는 영화예요.</dd>
+          </div>
+        </dl>
+        <p>결과 화면의 ‘이 답변에서 읽었어요’에서 어떤 답을 보고 썼는지 확인할 수 있어요.</p>
+        <h3>질문마다 무게가 달라요</h3>
+        <ul>
+          <li><b>무겁게:</b> 인생 영화, 올해 가장 재미있던 영화, 요즘 많이 듣는 노래</li>
+          <li><b>그 순간만:</b> 최애 캐릭터와 대사, 차 안의 첫 곡, 퇴근곡</li>
+          <li><b>따로:</b> 친구에게 건넨 영화. 나보다 친구를 떠올리며 고른 답이니까요</li>
+          <li><b>가볍게:</b> 마지막으로 들은 노래. 우연히 흘러나온 곡일 수도 있어요</li>
+        </ul>
+        <p>직접 쓴 말은 작품 정보보다 먼저 봐요. 별로였던 영화는 이유를 넘겨짚지 않아요.</p>
+      </section>
+
+      <section>
+        <h2>AI가 쓰고, 서버가 확인해요</h2>
+        <ul>
+          <li><b>AI(Claude)</b>가 답변을 읽고 캐릭터와 글, 점수, 다섯 축을 만들어요.</li>
+          <li><b>서버</b>는 근거로 든 질문에 정말 답하셨는지 확인하고, 점수를 등급으로 바꿔요.</li>
+          <li>
+            <b>추천</b>은 AI가 떠올린 제목이나 가수를 영화 목록과 Apple 음악 카탈로그에서 찾아보고, 찾은 작품만 최대 세 개
+            보여드려요.
+          </li>
+          <li><b>AI가 답하지 못하면</b> 정해 둔 규칙으로 카드를 만들고, 그렇다고 화면에 적어요.</li>
+        </ul>
+        <p>
+          결과를 사람이 하나씩 살펴보지는 않아요. 작품 정보가 틀릴 수 있고, 같은 답을 해도 글과 숫자가 달라질 수 있어요.
+        </p>
+      </section>
+
+      <section class="movie">
+        <h2>영화 성적표</h2>
+        <h3>취향 점수와 등급</h3>
+        <p>
+          취향이 훌륭한지가 아니라 <b>답이 얼마나 한 방향을 가리키는지</b>를 재미로 매긴 숫자예요. 낮으면 답이 적거나, 여러
+          방향으로 넓게 좋아한다는 뜻에 가까워요.
+        </p>
+        <table>
+          <thead>
+            <tr><th scope="col">S</th><th scope="col">A+</th><th scope="col">A</th><th scope="col">B+</th><th scope="col">B</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>90점부터</td><td>82점부터</td><td>74점부터</td><td>66점부터</td><td>65점까지</td></tr>
+          </tbody>
+        </table>
+        <h3>다섯 축</h3>
+        <p>어느 쪽이 더 좋은 건 아니에요. 가운데면 둘 다 즐기거나, 답만으로는 알기 어렵다는 뜻이에요.</p>
+        <dl class="axes">
+          <dt>사건 추진 <i>↔</i> 감정의 여운</dt>
+          <dd>다음 장면이 궁금해서 보는지, 끝난 뒤에 남는 마음 때문에 보는지</dd>
+          <dt>인물 중심 <i>↔</i> 세계·아이디어</dt>
+          <dd>인물에게 끌리는지, 그 영화의 세계와 설정에 끌리는지</dd>
+          <dt>익숙한 안정감 <i>↔</i> 낯선 실험성</dt>
+          <dd>믿고 보는 재미를 찾는지, 처음 보는 방식을 반기는지</dd>
+          <dt>현실 밀착 <i>↔</i> 상상 확장</dt>
+          <dd>옆집에서 일어날 법한 이야기인지, 현실에 없는 곳으로 가는 이야기인지</dd>
+          <dt>명확한 결말 <i>↔</i> 열린 해석</dt>
+          <dd>깔끔하게 닫히는 끝이 좋은지, 보고 나서 이야기할 거리가 남는 끝이 좋은지</dd>
+        </dl>
+      </section>
+
+      <section class="music">
+        <h2>음악 성적표</h2>
+        <h3>음악 취향 나이</h3>
+        <p>실제 나이를 맞히는 숫자가 아니에요. 최신곡이 많으면 어려지고, 나온 지 오래된 노래가 많으면 올라가요.</p>
+        <h3>취향의 희소성</h3>
+        <p>
+          ‘상위 12%’처럼 나오지만 <b>다른 사용자와 비교한 통계가 아니에요.</b> 누구나 아는 노래가 많은지, 덜 알려진 노래가
+          섞였는지를 보고 AI가 재미로 어림해요. 숫자가 작을수록 드문 취향이에요.
+        </p>
+        <h3>테토력과 에겐력</h3>
+        <p>
+          비트와 직진하는 힘이 강하면 테토력, 고요함과 감정에 머무는 힘이 강하면 에겐력이 높아요. 노래 이야기일 뿐 성별이나
+          성격과는 관계없어요.
+        </p>
+        <h3>다섯 축</h3>
+        <dl class="axes">
+          <dt>익숙함 <i>↔</i> 탐험성</dt>
+          <dd>아는 노래를 오래 듣는지, 새 노래를 찾아 나서는지</dd>
+          <dt>몰입형 <i>↔</i> 배경형</dt>
+          <dd>음악에만 귀를 기울이는지, 다른 일을 하며 곁에 두는지</dd>
+          <dt>감정 중심 <i>↔</i> 사운드 중심</dt>
+          <dd>가사와 마음이 먼저 들리는지, 비트와 악기가 먼저 들리는지</dd>
+          <dt>일관형 <i>↔</i> 전환형</dt>
+          <dd>늘 비슷한 색을 듣는지, 순간마다 분위기를 바꾸는지</dd>
+          <dt>개인 감상형 <i>↔</i> 함께 듣기형</dt>
+          <dd>혼자 듣는 노래인지, 누군가와 같이 듣는 노래인지</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h2>답변은 저장하지 않아요</h2>
+        <p>
+          답변은 지금 쓰는 브라우저 탭에만 있고, 탭을 닫으면 사라져요. 분석할 때는 우리 서버를 거쳐 미국 Anthropic의 AI로
+          보내요. 우리 서버에는 남기지 않지만 Anthropic은 보통 30일 안에 삭제해요. 자세한 내용은
+          <a href="/privacy.html">개인정보와 이용 기록</a>에 있어요.
+        </p>
+      </section>
+
+      <section>
+        <h2>만든 곳과 문의</h2>
+        <p>
+          개인이 만들고 운영해요. 영화사, 음반사, 음악 서비스와는 관계가 없어요. 영화 정보는 Wikidata, 음악 정보는 Apple,
+          캐릭터 그림은 OpenMoji(CC BY-SA 4.0)에서 가져왔어요.
+        </p>
+        <p>
+          틀린 내용이나 불편한 점은 <a href="https://github.com/rladydwns2371/Project-TASTEREPORT/issues">GitHub 이슈</a>로
+          알려 주세요. 누구나 볼 수 있는 곳이니 개인적인 내용은 빼고 적어 주세요.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <nav aria-label="사이트">
+        <a href="/">홈으로</a>
+        <a href="/privacy.html">개인정보와 이용 기록</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -5,12 +5,14 @@ import react from '@vitejs/plugin-react'
 function linkPreview(siteUrl) {
   return {
     name: 'link-preview',
-    transformIndexHtml() {
+    transformIndexHtml(_html, { path }) {
       if (!siteUrl) return []
+      const page = new URL(path === '/index.html' ? '/' : path, siteUrl).href
       const home = new URL('/', siteUrl).href
       const meta = (property, content) => ({ tag: 'meta', attrs: { property, content } })
       return [
-        meta('og:url', home),
+        { tag: 'link', attrs: { rel: 'canonical', href: page } },
+        meta('og:url', page),
         meta('og:image', `${home}og.png`),
         meta('og:image:width', '1200'),
         meta('og:image:height', '630'),
@@ -29,6 +31,8 @@ function findSiteUrl(mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), linkPreview(findSiteUrl(mode))],
+  // about.html is plain HTML, so search engines and visitors can read it without running the app.
+  build: { rollupOptions: { input: ['index.html', 'about.html'] } },
   resolve: {
     preserveSymlinks: true,
   },

@@ -4,8 +4,11 @@
 
 ## 2026-12-30 — 소개와 결과 읽는 법 페이지
 
-- 광고 심사를 준비하며 `frontend/public/about.html`, `robots.txt`, `sitemap.xml`을 만들고 홈 아래에 연결했다. 광고는 아직 신청하지 않았다.
+- 목적은 결과의 뜻과 만드는 방법을 설명하는 별도 페이지다. 첫 화면이 아니며 홈과 결과 화면 아래에서 들어간다. 광고 심사 때 읽을 콘텐츠도 겸한다. 광고는 신청하지 않았다.
+- `frontend/about.html`은 스크립트 없는 정적 HTML이고 `src/styles/about.css`가 토큰과 글꼴을 가져온다. 예시 카드 그림은 `scripts/draw_samples.mjs`가 운영 화면의 카드를 저장한 것이다.
 - 점수, 등급, 축의 설명은 `backend/app/prompts`와 `grade_for`의 규칙을 따른다. 규칙을 바꾸면 이 페이지도 고친다.
+- 개인정보 안내에 이용 기록을 꺼 두었다고 적었다. `robots.txt`, `sitemap.xml`, canonical을 더했다.
+- 검증: 타입 검사, Vitest, Playwright, 빌드. Chrome의 320~430px과 1280px, WebKit의 iPhone 크기. 실제 휴대폰과 인앱 브라우저는 확인하지 않았다.
 
 ## 2026-12-30 — 화면을 Firebase Hosting으로 옮기기
 
