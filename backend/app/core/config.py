@@ -23,8 +23,10 @@ class Settings(BaseSettings):
     ai_enabled: bool = True
     ai_daily_budget_usd: float = 1.0
     ai_monthly_budget_usd: float = 10.0
-    # One quiz makes three requests. Phones of one carrier, or a school, can share an address.
-    ai_hourly_requests_per_ip: int = 90
+    # One quiz makes two requests. Phones of one carrier, or a school, can share an address.
+    ai_hourly_requests_per_ip: int = 60
+    # At the usual price this is about a fifth of the daily budget, so one address cannot use it up.
+    ai_daily_requests_per_ip: int = 200
     # Proxies in front of the server that add to X-Forwarded-For. Vercel and Cloud Run are one.
     trusted_proxy_hops: int = 1
     wikimedia_user_agent: str = "TasteReport/0.1 (local-development)"

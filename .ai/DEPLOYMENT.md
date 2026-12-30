@@ -136,7 +136,7 @@ Vercel Dashboard의 Production 환경 변수에 등록한다. `.env` 파일 자�
 - [ ] `FAN_LINE_MODEL`은 비워 두면 `claude-sonnet-5-6`이다. 이 한 문장은 처음 묻는 작품마다 약 $0.007이 든다(2026-12-28에 비교 시험의 토큰 수로 계산).
 - [ ] `ANALYSIS_EFFORT=low`
 - [ ] `ANALYSIS_MAX_RETRIES=0`
-- [ ] `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, `AI_HOURLY_REQUESTS_PER_IP`. 비워 두면 $1, $10, 90회다. 급하면 `AI_ENABLED=false`로 Claude만 끈다
+- [ ] `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, `AI_HOURLY_REQUESTS_PER_IP`, `AI_DAILY_REQUESTS_PER_IP`. 비워 두면 $1, $10, 60회, 200회다. 급하면 `AI_ENABLED=false`로 Claude만 끈다
 - [ ] `WIKIMEDIA_USER_AGENT`에 실제 배포 URL 또는 연락처 포함. 온라인 영화 검색의 한도가 분당 10회에서 200회로 늘어난다. 빠져 있으면 서버가 시작할 때 로그에 경고를 남긴다.
 - [ ] `CATALOG_TIMEOUT_SECONDS=8`
 - [ ] `CATALOG_MAX_RETRIES=1`

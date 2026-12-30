@@ -144,7 +144,7 @@ Query:
 }
 ```
 
-- `answers`에는 테마의 모든 질문이 한 번씩 들어간다. 질문 ID와 역할의 짝이 맞지 않으면 422다.
+- `answers`에는 테마의 모든 질문이 한 번씩 들어간다. 질문 ID와 역할의 짝이 맞지 않으면 422다. 답변의 글자를 모두 더해 8,000자를 넘어도 422다.
 - `contents`는 최대 5개, `options`는 최대 20개, `user_text`는 최대 300자다.
 - 콘텐츠의 `provider_id`는 100자, `title`과 `subtitle`은 200자, `detail`은 300자까지다. 화면이 이 길이에 맞춰 잘라 보낸다.
 - `provider`는 `wikidata | itunes | manual`이다. `manual`은 카탈로그에서 찾지 못해 사용자가 직접 적은 제목이다.
