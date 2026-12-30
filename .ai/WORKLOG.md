@@ -4,7 +4,7 @@
 
 ## 2026-12-30 — 화면을 Firebase Hosting으로 옮기기
 
-- 주소에서 `vercel`을 빼려고 화면을 `https://tastereport.web.app`에 배포했다. 서버와 예전 화면 주소는 Vercel에 남겼다.
+- 주소에서 `vercel`을 빼려고 화면을 `https://tastereport.web.app`에 배포했다. 서버는 Vercel에 남기고, 예전 화면 프로젝트 `taste-report-web`은 지웠다.
 - 공유 카드와 공유 링크는 접속한 주소를 쓰므로 화면 코드는 고치지 않았다. 개인정보 안내에 Google Firebase를 더했다.
 - 검증: 새 주소에서 실제 Claude로 영화와 음악의 분석, 추천, 카드 저장. Vitest 84개, Playwright 59개, 타입 검사, 빌드 통과. 실제 휴대폰은 확인하지 않았다.
 - 화면의 자동 배포는 아직 연결하지 않았다.

@@ -67,7 +67,7 @@
 - AI 분석은 질문별 의미를 보존한 구조화 입력과 구조화 출력을 사용한다.
 - 제품 해석 규칙은 `.ai/PRODUCT.md`를 기준으로 한다.
 - 비상업으로 공개 운영한다.
-- 화면은 Firebase Hosting, 백엔드 FastAPI Function은 Vercel에서 운영한다. 발표 자료의 QR 때문에 Vercel의 예전 화면 주소도 남겨 둔다.
+- 화면은 Firebase Hosting, 백엔드 FastAPI Function은 Vercel에서 운영한다. Vercel의 예전 화면 프로젝트는 2026-12-30에 지웠다.
 - 콜드 스타트는 추정으로 통과 처리하지 않고 Production의 시간을 측정한다.
 
 2026-12-27에 바꾸거나 더한 결정:

@@ -146,7 +146,7 @@ backend/
 ## 8. 배포
 
 - 1차 공개 배포 목적은 전공과목 발표와 과제 검수용 링크 제공이다. 수익화나 상시 상업 운영은 현재 범위가 아니다.
-- 화면의 공식 주소는 Firebase Hosting의 `https://tastereport.web.app`이고 손으로 배포한다. 서버와 예전 화면 주소는 Vercel 프로젝트 2개이고 `main`에 합치면 반영된다.
+- 화면의 공식 주소는 Firebase Hosting의 `https://tastereport.web.app`이고 손으로 배포한다. 서버는 Vercel 프로젝트 `taste-report-api`이고 `main`에 합치면 반영된다.
 - 프론트는 정적 파일, 백엔드는 FastAPI 전체를 하나의 Python Function으로 배포한다.
 - 화면은 `VITE_API_BASE_URL`로 API를 직접 부른다. rewrite는 쓰지 않으므로 백엔드의 `FRONTEND_ORIGINS`에 화면 주소가 있어야 한다.
 - 쉬던 Function의 첫 응답은 3.7초, 이어지는 응답은 0.28초였다(2026-12-27 측정). 화면이 뜬 뒤 `/api/health`를 불러 첫 검색 전에 서버를 깨운다.

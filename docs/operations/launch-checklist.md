@@ -11,7 +11,7 @@
 - [ ] [사용자] Anthropic Console → Settings → Limits에서 월 한도(추천 $15)
 - [ ] [사용자] PostHog 가입, **EU** 지역. Settings → Project → General의 IP data capture configuration을 discard로. 개인정보 안내에 그렇게 적었으므로 꼭 한다
 - [ ] [사용자] Vercel 화면 프로젝트의 Production 환경 변수에 `VITE_POSTHOG_KEY`(`phc_`로 시작하는 공개 키)
-- [ ] [사용자] Vercel 서버 프로젝트에 `WIKIMEDIA_USER_AGENT=TasteReport/1.0 (https://tastereport.web.app)`
+- [x] [사용자] Vercel 서버 프로젝트에 `WIKIMEDIA_USER_AGENT=TasteReport/1.0 (https://tastereport.web.app)`
 - [ ] [사용자] `privacy.html`의 문의처(GitHub 이슈)가 괜찮은지 확인
 
 ## 2. 배포
