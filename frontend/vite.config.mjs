@@ -1,13 +1,16 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/** Pages whose public address differs from their file. firebase.json serves the same addresses. */
+const ADDRESSES = { '/index.html': '/', '/movie.html': '/movie', '/music.html': '/music' }
+
 /** Link previews need complete addresses, which are only known once the site has a domain. */
 function linkPreview(siteUrl) {
   return {
     name: 'link-preview',
     transformIndexHtml(_html, { path }) {
       if (!siteUrl) return []
-      const page = new URL(path === '/index.html' ? '/' : path, siteUrl).href
+      const page = new URL(ADDRESSES[path] ?? path, siteUrl).href
       const home = new URL('/', siteUrl).href
       const meta = (property, content) => ({ tag: 'meta', attrs: { property, content } })
       return [
@@ -31,8 +34,8 @@ function findSiteUrl(mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), linkPreview(findSiteUrl(mode))],
-  // about.html is plain HTML, so search engines and visitors can read it without running the app.
-  build: { rollupOptions: { input: ['index.html', 'about.html'] } },
+  // All but index.html are plain HTML, so search engines and visitors can read them without the app.
+  build: { rollupOptions: { input: ['index.html', 'about.html', 'movie.html', 'music.html'] } },
   resolve: {
     preserveSymlinks: true,
   },

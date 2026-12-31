@@ -1,5 +1,5 @@
-/* For about.html, which is plain HTML so that it can be read without a script. It looks like the
-   home page and takes every value from tokens.css. The bar follows shared/ui/TopBar.module.css.
+/* For about.html, movie.html and music.html, which are plain HTML so that they can be read without a
+   script. They look like the home page and take every value from tokens.css. The bar follows shared/ui/TopBar.module.css.
    The global styles are imported here, not linked in the page. Vite would otherwise share them with
    the app as a file that loads after the styles of the components. */
 @import './fonts.css';
@@ -65,6 +65,10 @@ h1 span {
   margin-top: 20px;
 }
 
+.start.single {
+  grid-template-columns: 1fr;
+}
+
 .start a {
   display: flex;
   min-height: 72px;
@@ -123,7 +127,8 @@ h3 {
 }
 
 section p,
-section ul {
+section ul,
+section ol {
   margin-top: 10px;
 }
 

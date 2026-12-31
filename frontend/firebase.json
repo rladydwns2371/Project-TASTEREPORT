@@ -3,6 +3,10 @@
     "site": "tastereport",
     "public": "dist",
     "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [
+      { "source": "/movie", "destination": "/movie.html" },
+      { "source": "/music", "destination": "/music.html" }
+    ],
     "headers": [
       {
         "source": "**",

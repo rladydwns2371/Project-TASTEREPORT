@@ -221,6 +221,7 @@ CatalogItem = provider + provider_id + item_type + title + original_title + subt
 
 ## 12. 화면 규칙
 
+- **검색용 페이지.** `/movie`, `/music`, `/about.html`은 앱과 따로 만든 정적 HTML(`frontend/movie.html` 등)이다. `/movie`와 `/music`은 `firebase.json`의 rewrites가 파일로 잇고, canonical은 `vite.config.mjs`의 `ADDRESSES`가 정한다. 질문의 묶음과 개수를 적어 두었으므로 `src/themes/`를 바꾸면 함께 고친다.
 - **주소.** `#/movie/question/3`, `#/movie/review`처럼 화면마다 해시 주소가 있어 뒤로 가기가 그대로 동작한다. 분석 중에 뒤로 가면 모든 요청을 취소한다. 분석 화면은 끝나면 결과 화면으로 바뀌어 기록에 남지 않는다. 돌아갈 화면이 바로 앞에 있으면 새로 쌓지 않고 뒤로 간다. 같은 화면이 두 번 이어지면 뒤로 가기를 눌러도 아무 일이 없는 것처럼 보이기 때문이다.
 - **두 번 누르기.** 0.4초 안에 같은 자리를 다시 누르면 한 번으로 친다(`shared/doublePress.ts`). 두 번째 누름이 바뀐 화면의 버튼에 닿아 다음 질문을 건너뛰지 않게 한다. 브라우저 테스트가 같은 자리를 이어서 누를 때는 `e2e/steps.ts`의 `look`으로 쉰다.
 - **낮은 화면.** 360×616 휴대폰과 1366×625 노트북에서 모든 답이 하단 버튼 위에 있어야 한다. 보기 칸과 분석 그림의 크기는 `svh`로 정한다. 주소창이 접혀도 값이 같아서 스크롤하는 동안 크기가 바뀌지 않는다. iPhone SE(375×553)에서는 여섯 질문을 최대 43px 내려야 한다. 화면을 확인할 때는 기기의 전체 높이가 아니라 주소창을 뺀 높이로 본다.
