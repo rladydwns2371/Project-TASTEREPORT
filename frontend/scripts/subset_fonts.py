@@ -59,8 +59,7 @@ def used_letters() -> list[int]:
     """Letters in the code of the app and in the card that the server writes without AI."""
     sources = [
         *(path for path in (FRONTEND / "src").rglob("*.ts*") if ".test." not in path.name),
-        FRONTEND / "index.html",
-        FRONTEND / "about.html",
+        *FRONTEND.glob("*.html"),
         FRONTEND.parent / "backend" / "app" / "services" / "fallback_report.py",
     ]
     letters = {letter for path in sources for letter in path.read_text(encoding="utf-8")}

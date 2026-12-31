@@ -65,6 +65,34 @@ test('the page about the results needs no script', async ({ browser }) => {
   await context.close()
 })
 
+for (const [theme, name, firstQuestion] of [
+  ['movie', '영화', '좋아하는 영화 장르'],
+  ['music', '음악', '어떤 장르의 음악'],
+] as const) {
+  test(`the ${theme} page has its own address and starts the questions`, async ({ page }) => {
+    await fakeApi(page)
+    await page.goto('/')
+    await page.getByRole('link', { name: `${name} 테스트 소개` }).click()
+    await expect(page).toHaveURL(new RegExp(`/${theme}$`))
+    await expect(page).toHaveTitle(`${name} 취향 테스트 · Taste Report`)
+    await expectNoViolations(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect(page.locator('.cards img')).toHaveJSProperty('naturalWidth', 720)
+
+    await page.getByRole('link', { name: `${name} 취향 보기` }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(firstQuestion)
+  })
+
+  test(`the ${theme} page needs no script`, async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false })
+    const page = await context.newPage()
+    const response = await page.goto(`/${theme}`)
+    expect(response?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`${name} 취향 테스트`)
+    await context.close()
+  })
+}
+
 test('review, analysis and report', async ({ page }) => {
   await fakeApi(page, { delay: 2500 })
   await openWith(page, 'movie', MOVIE_ANSWERS, 'review')

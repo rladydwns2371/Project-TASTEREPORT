@@ -1,6 +1,6 @@
 # Project State
 
-마지막 갱신: 2026-12-29
+마지막 갱신: 2026-12-31
 
 ## 현재 단계
 
@@ -9,7 +9,7 @@
 ## 현재 작업
 
 - 목표(2026-12-29에 바꿈): 비상업으로 공개 운영하며 실제 사용자와 릴스 경험을 얻는다. 수익은 덤이다. `docs/operations/2027-strategy.md`를 따른다.
-- 활성 작업: AdSense 신청 준비. 소개 페이지를 배포했고 Search Console 소유 확인 파일(`frontend/public/google1830ab7371ebdb56.html`, 지우면 확인이 풀린다)을 올렸다. 다음은 게시자 번호로 `ads.txt`와 광고·쿠키 안내를 넣는 일이다. PostHog는 쓰지 않기로 했다. 실제 휴대폰과 인앱 브라우저 확인이 남았다.
+- 활성 작업: AdSense 신청. `ads.txt`와 광고·쿠키 안내를 넣었다. 배포한 뒤 사용자가 AdSense에서 ads.txt로 사이트를 연결하고 검토를 요청한다. 자동 광고는 AdSense에서 껐다. 광고 자리는 `docs/operations/ad-review.md` 0번에 있고, 서버를 Vercel Hobby에서 옮기기 전에는 광고를 띄우지 않는다. Search Console 소유 확인 파일(`frontend/public/google1830ab7371ebdb56.html`)은 지우면 확인이 풀린다. PostHog는 쓰지 않기로 했다. 실제 휴대폰과 인앱 브라우저 확인이 남았다.
 - 배포처: 화면은 Firebase Hosting(`tastereport.web.app`), 서버는 Vercel이다(2026-12-30). `main`에 합치면 둘 다 자동으로 배포된다. 방법은 `.ai/DEPLOYMENT.md` 6-1번에 있다. 광고나 제휴를 붙이면 Hobby 약관에 맞지 않으므로 그때 옮긴다.
 - 다음: 배포, 실제 휴대폰과 인앱 브라우저 확인, 첫 릴스. 새 기능은 데이터가 말할 때만 만든다(`docs/operations/backlog.md`).
 
@@ -25,6 +25,7 @@
 - 답변 확인 화면: 읽는 무게별 묶음, 빈 질문 표시와 이동, 하나를 고치면 확인 화면으로 복귀
 - 답변과 결과는 테마마다 브라우저 `sessionStorage`에 보관. 새로고침과 홈 이동에도 남고, 지우기 전에는 한 번 묻는다.
 - 화면마다 해시 주소가 있어 브라우저 뒤로 가기가 동작
+- 검색에 나오게 할 시작 페이지 `/movie`, `/music`(스크립트 없는 HTML). 질문 화면의 주소는 그대로 해시다
 
 ### 검색
 
