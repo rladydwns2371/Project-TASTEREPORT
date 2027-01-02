@@ -26,6 +26,24 @@ function linkPreview(siteUrl) {
   }
 }
 
+/** Google reads the site name from the home page only. Without it, the result was labelled "Google". */
+function siteName(siteUrl) {
+  return {
+    name: 'site-name',
+    transformIndexHtml(_html, { path }) {
+      if (!siteUrl || path !== '/index.html') return []
+      const data = {
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: 'Taste Report',
+        alternateName: ['테이스트 리포트', 'tastereport.web.app'],
+        url: new URL('/', siteUrl).href,
+      }
+      return [{ tag: 'script', attrs: { type: 'application/ld+json' }, children: JSON.stringify(data) }]
+    },
+  }
+}
+
 /** Vercel tells every build the address of the live site. */
 function findSiteUrl(mode) {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -33,7 +51,7 @@ function findSiteUrl(mode) {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), linkPreview(findSiteUrl(mode))],
+  plugins: [react(), linkPreview(findSiteUrl(mode)), siteName(findSiteUrl(mode))],
   // All but index.html are plain HTML, so search engines and visitors can read them without the app.
   build: { rollupOptions: { input: ['index.html', 'about.html', 'movie.html', 'music.html'] } },
   resolve: {
